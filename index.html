@@ -231,7 +231,20 @@ const L = {
   lado:          ['Direito','Esquerdo','Ambos','Não se aplica'],
   turno:         ['1º turno','2º turno','3º turno','Administrativo'],
   vinculo:       ['Próprio','Terceiro','Temporário'],
+  // Ocorrências (Incident Report 24h)
+  oc_tipo:       ['Near Miss','Incidente'],
+  oc_vinculo:    ['Efetivo','Prazo determinado','Temporário','Terceiro','Aprendiz','Visitante'],
+  oc_estat:      ['Fr0t - com dias perdidos','Fr1t - sem dias perdidos','Não entra na estatística'],
+  oc_tempo:      ['1 dia','Mais de 1 semana','Mais de 1 mês','Mais de 1 ano'],
+  oc_status:     ['Aberta','Em andamento','Concluída'],
 };
+const NIVEIS = [
+  {n:0, t:'0 · Muito baixo', c:'#16a34a', d:'Farpas, picadas de inseto, arranhões, hematomas, pequenos cortes, irritação leve'},
+  {n:1, t:'1 · Baixo',       c:'#84cc16', d:'Lacerações, queimaduras leves, pontos, entorses, concussão leve, fratura pequena'},
+  {n:2, t:'2 · Moderado',    c:'#eab308', d:'Fraturas, luxações, queimadura grave, concussão, cirurgia, infecção séria'},
+  {n:3, t:'3 · Grave',       c:'#f97316', d:'Sangramento arterial, hipo/hipertermia grave, perda de consciência, emergência médica'},
+  {n:4, t:'4 · Catastrófico',c:'#dc2626', d:'Morte ou lesão grave com internação (ex.: lesão na coluna, traumatismo craniano)'},
+];
 const MESES = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const COR = { com:'#f47230', sem:'#257de0', ni:'#b8c0cb', s:['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'] };
 const NI = 'Não informado';
@@ -239,7 +252,7 @@ const NI = 'Não informado';
 /* =====================================================================
    ESTADO
    ===================================================================== */
-const S = { user:null, perfil:null, unidades:[], acid:[], hht:[], perfis:[], charts:{}, demo:false,
+const S = { user:null, perfil:null, unidades:[], acid:[], hht:[], oc:[], ocErro:null, perfis:[], charts:{}, demo:false,
             f:{ ano:'', unidade:'', classif:'sem-trajeto' } };
 
 /* =====================================================================
@@ -275,6 +288,11 @@ function supaDB(){
       return chk(id ? await sb.from('acidentes').update(o).eq('id',id).select().single()
                     : await sb.from('acidentes').insert(o).select().single()); },
     async delAcid(id){ chk(await sb.from('acidentes').delete().eq('id',id)); },
+    ocorrencias: () => all('ocorrencias','id'),
+    async saveOc(o){ const id=o.id; delete o.id;
+      return chk(id ? await sb.from('ocorrencias').update(o).eq('id',id).select().single()
+                    : await sb.from('ocorrencias').insert(o).select().single()); },
+    async delOc(id){ chk(await sb.from('ocorrencias').delete().eq('id',id)); },
     async saveHHT(rows){ chk(await sb.from('hht').upsert(rows)); },
     async saveUnidade(o){ const id=o.id; delete o.id;
       return chk(id ? await sb.from('unidades').update(o).eq('id',id).select().single()
@@ -304,6 +322,11 @@ function demoDB(){
       if(o.id){ const i=d.acidentes.findIndex(a=>a.id===o.id); d.acidentes[i]={...d.acidentes[i],...o}; save(); return d.acidentes[i]; }
       o.id = Math.max(0,...d.acidentes.map(a=>a.id))+1; o.criado_em=new Date().toISOString(); d.acidentes.push(o); save(); return o; },
     async delAcid(id){ d.acidentes = d.acidentes.filter(a=>a.id!==id); save(); },
+    async ocorrencias(){ return visible(d.ocorrencias||[]).map(x=>({...x})); },
+    async saveOc(o){ d.ocorrencias=d.ocorrencias||[]; o.ano=+o.data_ocorrencia.slice(0,4); o.mes=+o.data_ocorrencia.slice(5,7);
+      if(o.id){ const i=d.ocorrencias.findIndex(a=>a.id===o.id); d.ocorrencias[i]={...d.ocorrencias[i],...o}; save(); return d.ocorrencias[i]; }
+      o.id=Math.max(0,...d.ocorrencias.map(a=>a.id))+1; d.ocorrencias.push(o); save(); return o; },
+    async delOc(id){ d.ocorrencias=(d.ocorrencias||[]).filter(a=>a.id!==id); save(); },
     async saveHHT(rows){ rows.forEach(r=>{ const i=d.hht.findIndex(h=>h.unidade_id===r.unidade_id&&h.ano===r.ano&&h.mes===r.mes);
       if(i>=0) d.hht[i]=r; else d.hht.push(r); }); save(); },
     async saveUnidade(o){ if(o.id){ const u=d.unidades.find(x=>x.id===o.id); Object.assign(u,o); save(); return u; }
@@ -420,6 +443,7 @@ const ICON = {
   registros:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
   hht:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   admin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+  ocorrencias:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>',
   xls:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>',
 };
 const ROUTES = {
@@ -427,13 +451,15 @@ const ROUTES = {
   unidade:   {t:'Por unidade', s:'Indicadores e perfil dos acidentes', show:()=>true, fn:viewUnidade},
   novo:      {t:'Registrar acidente', s:'Preencha conforme o formulário de investigação', show:canEdit, fn:viewForm},
   registros: {t:'Registros', s:'Consultar, editar e exportar', show:()=>true, fn:viewRegistros},
+  ocorrencias:{t:'Near miss / Ocorrências', s:'Incident Report 24h — quase acidentes e incidentes', show:()=>true, fn:viewOcorr},
+  ocorrencia:{t:'Registrar ocorrência', s:'Incident Report 24h (F-SHEQ Europe-0051)', show:canEdit, nav:false, fn:viewOcForm},
   hht:       {t:'HHT mensal', s:'Horas-homem trabalhadas — base para TF e TG', show:()=>true, fn:viewHHT},
   admin:     {t:'Unidades e usuários', s:'Administração', show:isAdmin, fn:viewAdmin},
 };
 function renderNav(){
-  const cur = (location.hash.slice(1).split('/')[0])||'geral';
-  $('#nav').innerHTML = Object.entries(ROUTES).filter(([k,r])=>r.show()).map(([k,r],i)=>
-    (k==='novo'?'<div class="sep"></div>':'')+(k==='admin'?'<div class="sep"></div>':'')+
+  let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencia') cur='ocorrencias';
+  $('#nav').innerHTML = Object.entries(ROUTES).filter(([k,r])=>r.show()&&r.nav!==false).map(([k,r],i)=>
+    (k==='novo'||k==='ocorrencias'||k==='admin'?'<div class="sep"></div>':'')+
     `<a href="#${k}" class="${k===cur?'on':''}">${ICON[k]}${r.t}</a>`).join('');
   const pn = {admin:'Administrador',gestor:'Gestor (todas as unidades)',unidade:'Unidade '+uNome(S.perfil.unidade_id)}[S.perfil.papel];
   $('#me').innerHTML = `<b>${esc(S.perfil.nome||S.perfil.email)}</b><span class="role">${esc(pn)}</span><button id="btnSair">Sair</button>`;
@@ -479,6 +505,9 @@ function viewGeral(){
   const unis = S.unidades.filter(u=>u.ativa!==false && (seeAll()||u.id===S.perfil.unidade_id));
   const porU = unis.map(u=>{ const r=rows.filter(a=>a.unidade_id===u.id); return {u, r, i:indic(r,hhtDe({ano,unidade:u.id})), dsa:diasSemAcidente(u.id)}; });
   const dsaG = diasSemAcidente(null);
+  const ocAno = S.oc.filter(o=>!ano||o.ano===+ano);
+  const nmU = id => ocAno.filter(o=>o.unidade_id===id&&o.tipo==='Near Miss').length;
+  const nmT = ocAno.filter(o=>o.tipo==='Near Miss').length;
   $('#content').innerHTML = filtersHTML() + `
     ${!seeAll()?'<div class="note">Você está vendo apenas a sua unidade. O comparativo completo aparece para administradores e gestores.</div>':''}
     <div class="kpis">
@@ -486,6 +515,7 @@ function viewGeral(){
       <div class="kpi"><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.total?fmt(I.com*100/I.total,0)+'% do total':''}</div></div>
       <div class="kpi"><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
       <div class="kpi"><div class="l">Dias perdidos</div><div class="v">${fmt(I.dias)}</div><div class="h">soma no período</div></div>
+      <div class="kpi"><div class="l">Near miss</div><div class="v">${fmt(nmT)}</div><div class="h">${I.total?fmt(nmT/I.total,1)+' por acidente':'quase acidentes reportados'}</div></div>
       <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}</div><div class="h">${I.H?'HHT '+fmt(I.H):'cadastre o HHT'}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
     </div>
@@ -493,12 +523,12 @@ function viewGeral(){
       <div class="card c7"><h3>Acidentes por unidade</h3><div class="cs">${ano||'Todos os anos'} · com e sem afastamento</div>${legendAfast(I.ni>0)}<div class="chart tall"><canvas id="cU"></canvas></div></div>
       <div class="card c5"><h3>Taxa de Frequência por unidade</h3><div class="cs">Acidentes com afastamento por milhão de horas trabalhadas</div><div class="chart tall"><canvas id="cTF"></canvas></div></div>
       <div class="card c12"><h3>Comparativo entre unidades</h3><div class="cs">Ordenado por Taxa de Frequência · dias sem acidente consideram acidentes típicos com afastamento</div>
-        <div class="tbl-wrap"><table><thead><tr><th>Unidade</th><th class="n">Acidentes</th><th class="n">Com afast.</th><th class="n">Sem afast.</th><th class="n">Dias perdidos</th><th class="n">HHT</th><th class="n">TF</th><th class="n">TG</th><th class="n">Dias sem acidente c/ afast.</th></tr></thead>
+        <div class="tbl-wrap"><table><thead><tr><th>Unidade</th><th class="n">Acidentes</th><th class="n">Com afast.</th><th class="n">Sem afast.</th><th class="n">Dias perdidos</th><th class="n">HHT</th><th class="n">TF</th><th class="n">TG</th><th class="n">Near miss</th><th class="n">Dias sem acidente c/ afast.</th></tr></thead>
         <tbody>${porU.slice().sort((a,b)=>(b.i.tf??-1)-(a.i.tf??-1)||b.i.total-a.i.total).map(p=>`<tr>
           <td><a href="#unidade" data-u="${p.u.id}">${esc(p.u.nome)}</a></td><td class="n">${p.i.total}</td><td class="n">${p.i.com}</td><td class="n">${p.i.sem}</td><td class="n">${fmt(p.i.dias)}</td>
-          <td class="n">${p.i.H?fmt(p.i.H):'<span class="pill warn">sem HHT</span>'}</td><td class="n">${fmt(p.i.tf,2)}</td><td class="n">${fmt(p.i.tg,0)}</td>
+          <td class="n">${p.i.H?fmt(p.i.H):'<span class="pill warn">sem HHT</span>'}</td><td class="n">${fmt(p.i.tf,2)}</td><td class="n">${fmt(p.i.tg,0)}</td><td class="n">${nmU(p.u.id)}</td>
           <td class="n">${p.dsa?`<span class="${p.dsa.dias>=90?'days-ok':p.dsa.dias<30?'days-bad':''}">${fmt(p.dsa.dias)}</span>`:'—'}</td></tr>`).join('')}
-        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
+        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td><td class="n">${nmT}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
       <div class="card c12"><h3>Evolução anual por unidade</h3><div class="cs">Total de acidentes por ano (todos os anos, independente do filtro de ano)</div><div id="lgY" class="legend"></div><div class="chart"><canvas id="cY"></canvas></div></div>
       <div class="card c6"><h3>Natureza da lesão</h3><div class="cs">Todas as unidades · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cNat"></canvas></div></div>
       <div class="card c6"><h3>Parte do corpo atingida</h3><div class="cs">Todas as unidades · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cParte"></canvas></div></div>
@@ -737,6 +767,153 @@ function viewForm(id){
   };
 }
 
+
+/* =====================================================================
+   VIEW: OCORRÊNCIAS (Near Miss / Incidente — Incident Report 24h)
+   ===================================================================== */
+const nivelTag = n => { const v=NIVEIS[n]; return v?`<span class="pill" style="background:${v.c}22;color:#18212d;border:1px solid ${v.c}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${v.c};margin-right:5px"></span>${esc(v.t)}</span>`:'—'; };
+const tipoTag = t => t==='Near Miss'?'<span class="pill sem">Near miss</span>':'<span class="pill com">Incidente</span>';
+const statusTag = s => s==='Concluída'?'<span class="pill" style="background:#e6f4ec;color:#0b7a3b">Concluída</span>':s==='Em andamento'?'<span class="pill warn">Em andamento</span>':'<span class="pill ni">Aberta</span>';
+function viewOcorr(){
+  if(S.ocErro){ $('#content').innerHTML=`<div class="note warn"><b>O módulo ainda não está ativo no banco.</b> Rode o arquivo <code>05_ocorrencias.sql</code> no Supabase (SQL Editor › Run) e recarregue a página.<br><small>${esc(errMsg(S.ocErro))}</small></div>`; return; }
+  const unis = S.unidades.filter(u=>seeAll()||u.id===S.perfil.unidade_id);
+  const st = S.ocf || (S.ocf={ano:String(new Date().getFullYear()),uni:'',tipo:'',q:''});
+  const ys=[...new Set(S.oc.map(o=>o.ano).concat(anos()))].filter(Boolean).sort((a,b)=>b-a);
+  if(canEdit()) $('#pgActions').innerHTML=`<button class="btn" id="ocXls">${ICON.xls}Exportar</button> <a class="btn pri" href="#ocorrencia">+ Registrar ocorrência</a>`;
+  else $('#pgActions').innerHTML=`<button class="btn" id="ocXls">${ICON.xls}Exportar</button>`;
+  const rows = S.oc.filter(o=>(!st.ano||o.ano===+st.ano)&&(!st.uni||o.unidade_id===+st.uni)&&(!st.tipo||o.tipo===st.tipo)&&
+     (!st.q||[o.local_ocorrencia,o.atividade,o.divisao,o.descricao,o.natureza,o.parte_corpo,o.acoes].join(' ').toLowerCase().includes(st.q.toLowerCase())))
+     .sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)||b.id-a.id);
+  S.ocRows=rows;
+  const nm=rows.filter(o=>o.tipo==='Near Miss').length, inc=rows.length-nm;
+  const acidN = S.acid.filter(a=>(!st.ano||a.ano===+st.ano)&&(!st.uni||a.unidade_id===+st.uni)&&a.classificacao!=='Trajeto').length;
+  const graves=rows.filter(o=>o.nivel>=2).length, abertas=rows.filter(o=>o.status_acao!=='Concluída').length;
+  $('#content').innerHTML = `<div class="filters">
+      <label>Ano<select id="oA"><option value="">Todos</option>${ys.map(y=>`<option ${+st.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
+      ${unis.length>1?`<label>Unidade<select id="oU"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+st.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+      <label>Tipo<select id="oT"><option value="">Todos</option>${L.oc_tipo.map(t=>`<option ${st.tipo===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="grow">Buscar<input id="oQ" value="${esc(st.q)}" placeholder="local, atividade, descrição…"></label></div>
+    <div class="kpis">
+      <div class="kpi hero"><div class="l">Ocorrências ${st.ano||''}</div><div class="v">${rows.length}</div><div class="h">Incident Report 24h</div></div>
+      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.sem}"></span>Near miss</div><div class="v">${nm}</div><div class="h">quase acidentes</div></div>
+      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.com}"></span>Incidentes</div><div class="v">${inc}</div><div class="h">com lesão / dano</div></div>
+      <div class="kpi"><div class="l">Near miss por acidente</div><div class="v">${acidN?fmt(nm/acidN,1):'—'}</div><div class="h">${acidN} acidente(s) típico(s) no período</div></div>
+      <div class="kpi"><div class="l">Nível 2 ou mais</div><div class="v">${graves}</div><div class="h">moderado a catastrófico</div></div>
+      <div class="kpi"><div class="l">Ações em aberto</div><div class="v">${abertas}</div><div class="h">aberta ou em andamento</div></div>
+    </div>
+    <div class="grid">
+      <div class="card c7"><h3>Mês a mês</h3><div class="cs">${st.ano||'Selecione um ano'}</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="ocM"></canvas></div></div>
+      <div class="card c5"><h3>Nível do incidente</h3><div class="cs">Escala 0 a 4 do Incident Report</div><div class="chart"><canvas id="ocN"></canvas></div></div>
+      ${unis.length>1?`<div class="card c6"><h3>Por unidade</h3><div class="cs">${st.ano||'Todos os anos'}</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="ocU"></canvas></div></div>`:''}
+      <div class="card ${unis.length>1?'c6':'c12'}"><h3>Locais com mais ocorrências</h3><div class="cs">8 mais frequentes</div><div class="chart"><canvas id="ocL"></canvas></div></div>
+      <div class="card c12"><h3>Registros</h3><div class="cs">${rows.length} ocorrência(s)</div>${tabelaOc(rows)}</div>
+    </div>`;
+  const re=()=>viewOcorr();
+  $('#oA').onchange=e=>{st.ano=e.target.value;re();}; if($('#oU')) $('#oU').onchange=e=>{st.uni=e.target.value;re();};
+  $('#oT').onchange=e=>{st.tipo=e.target.value;re();};
+  $('#oQ').onchange=e=>{st.q=e.target.value;re();};
+  $('#ocXls').onclick=()=>exportarOc(S.ocRows);
+  const two=(id,labels,groups,horizontal)=>{ const ds=[barDs('Near miss',groups.map(g=>g.filter(o=>o.tipo==='Near Miss').length),COR.sem,{stack:'a'}),barDs('Incidente',groups.map(g=>g.filter(o=>o.tipo!=='Near Miss').length),COR.com,{stack:'a'})];
+    chart(id,{type:'bar',data:{labels,datasets:ds},options:{indexAxis:horizontal?'y':'x',interaction:{mode:'index',intersect:false},scales:{x:{stacked:true,grid:horizontal?GRID:{display:false},border:{display:false},ticks:{precision:0}},y:{stacked:true,grid:horizontal?{display:false}:GRID,border:{display:false},ticks:{precision:0}}}}}); };
+  if(st.ano) two('ocM',MESES,MESES.map((m,i)=>rows.filter(o=>o.mes===i+1))); else $('#ocM').parentElement.innerHTML='<div class="empty">Escolha um ano no filtro.</div>';
+  if(rows.length) chart('ocN',{type:'bar',data:{labels:NIVEIS.map(v=>v.t),datasets:[barDs('Ocorrências',NIVEIS.map(v=>rows.filter(o=>o.nivel===v.n).length),NIVEIS.map(v=>v.c))]},
+    options:{scales:{y:{grid:GRID,border:{display:false},ticks:{precision:0}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:false,font:{size:10}}}}}});
+  else $('#ocN').parentElement.innerHTML='<div class="empty">Sem ocorrências no filtro</div>';
+  if($('#ocU')){ const us=unis.filter(u=>u.ativa!==false); two('ocU',us.map(u=>u.nome),us.map(u=>rows.filter(o=>o.unidade_id===u.id)),true); $('#ocU').parentElement.style.height=Math.max(200,us.length*40+40)+'px'; }
+  hbar('ocL', topN(countBy(rows,'local_ocorrencia'),8), COR.s[0], 'Ocorrências');
+}
+function tabelaOc(rows){
+  if(!rows.length) return '<div class="empty">Nenhuma ocorrência registrada.</div>';
+  return `<div class="tbl-wrap" style="max-height:560px"><table><thead><tr><th>Data</th><th>Unidade</th><th>Tipo</th><th>Nível</th><th>Vínculo</th><th>Local</th><th>Atividade</th><th>Ação</th><th></th></tr></thead><tbody>
+    ${rows.map(o=>`<tr><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${tipoTag(o.tipo)}</td><td>${o.nivel==null?'—':nivelTag(o.nivel)}</td>
+      <td>${esc(o.vinculo||'—')}</td><td>${esc(o.local_ocorrencia||'—')}</td><td class="wrap">${esc(o.atividade||'—')}</td><td>${statusTag(o.status_acao)}</td>
+      <td><a class="btn sm" href="#ocorrencia/${o.id}">${(isAdmin()||(S.perfil.papel==='unidade'&&o.unidade_id===S.perfil.unidade_id))?'Editar':'Ver'}</a></td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+function exportarOc(rows){
+  const cols=[['Unidade',o=>uNome(o.unidade_id)],['Tipo','tipo'],['Data',o=>fdate(o.data_ocorrencia)],['Hora',o=>o.hora||''],['Data do reporte',o=>o.data_reporte?fdate(o.data_reporte):''],
+   ['Nível',o=>o.nivel==null?'':NIVEIS[o.nivel].t],['Estatística','estatistica'],['Vínculo','vinculo'],['Turno','turno'],['Divisão / área','divisao'],['Atividade','atividade'],['Local','local_ocorrencia'],
+   ['Tempo no posto','tempo_posto'],['Trabalhando sozinho',o=>o.trabalhando_sozinho==null?'':o.trabalhando_sozinho?'Sim':'Não'],['Primeiros socorros',o=>o.primeiros_socorros==null?'':o.primeiros_socorros?'Sim':'Não'],
+   ['Atendimento médico',o=>o.atendimento_medico==null?'':o.atendimento_medico?'Sim':'Não'],['Hospitalizado',o=>o.hospitalizado==null?'':o.hospitalizado?'Sim':'Não'],['Dias no hospital','dias_hospital'],
+   ['Teste álcool/drogas',o=>o.teste_alcool_drogas==null?'':o.teste_alcool_drogas?'Sim':'Não'],['Parte do corpo','parte_corpo'],['Natureza','natureza'],['Descrição','descricao'],['Ações','acoes'],['Status da ação','status_acao'],['Observação','observacao']];
+  const data=[cols.map(c=>c[0])].concat(rows.map(o=>cols.map(([h,k])=>{const v=typeof k==='function'?k(o):o[k]; return v==null?'':v;})));
+  const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=cols.map(c=>({wch:Math.max(10,c[0].length+2)}));
+  XLSX.utils.book_append_sheet(wb,ws,'Ocorrências'); XLSX.writeFile(wb,'SIGAC_ocorrencias_'+hoje()+'.xlsx');
+}
+function viewOcForm(id){
+  if(S.ocErro){ viewOcorr(); return; }
+  const o = id ? S.oc.find(x=>x.id===+id) : null;
+  if(id && !o){ $('#content').innerHTML='<div class="empty">Ocorrência não encontrada.</div>'; return; }
+  const ro = o && !(isAdmin()||(S.perfil.papel==='unidade'&&o.unidade_id===S.perfil.unidade_id));
+  if(!o && !canEdit()){ location.hash='#ocorrencias'; return; }
+  const v = o || { tipo:'Near Miss', unidade_id:S.perfil.unidade_id, data_reporte:hoje(), status_acao:'Aberta' };
+  $('#pgTitle').textContent = o ? (ro?'Ocorrência':'Editar ocorrência') : 'Registrar ocorrência';
+  const unis = S.unidades.filter(u=>u.ativa!==false && (isAdmin()||u.id===S.perfil.unidade_id));
+  const radio=(name,list,val,req=true)=>`<div class="seg">${list.map(x=>`<label><input type="radio" name="${name}" value="${esc(x)}" ${x===val?'checked':''} ${req?'required':''}>${esc(x)}</label>`).join('')}</div>`;
+  const sn=(name,val)=>radio(name,['Sim','Não'],val==null?'':val?'Sim':'Não',false);
+  const dl=(n,campo)=>`<datalist id="dlo_${n}">${[...new Set(S.oc.map(x=>x[campo]).concat(S.acid.map(a=>a[n==='local'?'local_acidente':'area_colaborador'])).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+  $('#content').innerHTML = `<form class="form" id="fOc" novalidate>
+    <div class="note warn"><b>Não informe dados pessoais:</b> nome, matrícula, idade ou CID. Para a pessoa envolvida, use no máximo as iniciais na observação.</div>
+    <div class="fs"><h3><span class="num">1</span>Categoria</h3><div class="row">
+      <div class="f full"><span>Tipo <em>*</em></span>${radio('tipo',L.oc_tipo,v.tipo)}<small>Near miss = quase acidente, sem lesão. Incidente = houve lesão ou dano.</small></div>
+      <label class="f"><span>Unidade <em>*</em></span><select name="unidade_id" required ${isAdmin()?'':'disabled'}>${unis.map(u=>`<option value="${u.id}" ${u.id===v.unidade_id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>
+      <label class="f"><span>Data da ocorrência <em>*</em></span><input type="date" name="data_ocorrencia" value="${v.data_ocorrencia||''}" max="${hoje()}" required></label>
+      <label class="f"><span>Hora</span><input type="time" name="hora" value="${(v.hora||'').slice(0,5)}"></label>
+      <label class="f"><span>Data do reporte</span><input type="date" name="data_reporte" value="${v.data_reporte||''}"></label>
+      <div class="f full"><span>Nível do incidente</span><div class="seg">${NIVEIS.map(x=>`<label title="${esc(x.d)}" style="border-top:4px solid ${x.c}"><input type="radio" name="nivel" value="${x.n}" ${v.nivel===x.n?'checked':''}>${esc(x.t)}</label>`).join('')}</div><small id="nivDesc">${v.nivel!=null?esc(NIVEIS[v.nivel].d):'Passe o mouse sobre cada nível para ver os exemplos. A partir do nível 1 exige call com Head of Operations Support / SHEQ.'}</small></div>
+      <label class="f"><span>Estatística</span>${sel('estatistica',L.oc_estat,v.estatistica,{outro:false})}<small>Temporário conta como Fr1t; terceiro não entra na estatística</small></label>
+    </div></div>
+    <div class="fs"><h3><span class="num">2</span>Pessoa envolvida e posto</h3><div class="row">
+      <label class="f"><span>Vínculo</span>${sel('vinculo',L.oc_vinculo,v.vinculo,{outro:false})}</label>
+      <label class="f"><span>Turno</span>${sel('turno',L.turno,v.turno,{outro:false})}</label>
+      <label class="f"><span>Divisão / área</span><input name="divisao" list="dlo_area" value="${esc(v.divisao||'')}">${dl('area','divisao')}</label>
+      <label class="f"><span>Tempo no posto</span>${sel('tempo_posto',L.oc_tempo,v.tempo_posto,{outro:false})}</label>
+      <label class="f"><span>Local <em>*</em></span><input name="local_ocorrencia" list="dlo_local" value="${esc(v.local_ocorrencia||'')}" required placeholder="ex.: Sopradora nº 30">${dl('local','local_ocorrencia')}</label>
+      <label class="f full"><span>Atividade</span><input name="atividade" value="${esc(v.atividade||'')}" placeholder="o que estava sendo feito"></label>
+    </div></div>
+    <div class="fs"><h3><span class="num">3</span>Detalhes</h3><div class="row">
+      <label class="f full"><span>Descrição <em>*</em></span><textarea name="descricao" required placeholder="O que aconteceu, sem citar nomes">${esc(v.descricao||'')}</textarea></label>
+      <div class="f"><span>Trabalhando sozinho?</span>${sn('trabalhando_sozinho',v.trabalhando_sozinho)}</div>
+      <div class="f"><span>Primeiros socorros?</span>${sn('primeiros_socorros',v.primeiros_socorros)}</div>
+      <div class="f"><span>Atendimento médico / hospital?</span>${sn('atendimento_medico',v.atendimento_medico)}</div>
+      <div class="f"><span>Hospitalizado?</span>${sn('hospitalizado',v.hospitalizado)}</div>
+      <label class="f"><span>Dias no hospital</span><input type="number" min="0" name="dias_hospital" value="${v.dias_hospital??''}"></label>
+      <div class="f"><span>Teste de álcool/drogas?</span>${sn('teste_alcool_drogas',v.teste_alcool_drogas)}</div>
+      <label class="f"><span>Parte do corpo</span><input name="parte_corpo" value="${esc(v.parte_corpo||'')}" placeholder="se houve lesão"></label>
+      <label class="f"><span>Natureza</span><input name="natureza" value="${esc(v.natureza||'')}" placeholder="ex.: entorse leve (sem CID)"></label>
+    </div></div>
+    <div class="fs"><h3><span class="num">4</span>Ações</h3><div class="row">
+      <label class="f full"><span>Ações tomadas / planejadas</span><textarea name="acoes">${esc(v.acoes||'')}</textarea></label>
+      <div class="f full"><span>Status da ação</span>${radio('status_acao',L.oc_status,v.status_acao)}</div>
+      <label class="f full"><span>Observação</span><input name="observacao" value="${esc(v.observacao||'')}"></label>
+    </div></div>
+    ${ro?'':`<div class="actions">${o?'<button type="button" class="btn danger" id="ocDel" style="margin-right:auto">Excluir</button>':''}<a class="btn" href="#ocorrencias">Cancelar</a><button class="btn pri" id="ocSave">${o?'Salvar alterações':'Registrar ocorrência'}</button></div>`}
+  </form>`;
+  const F=$('#fOc');
+  if(ro) F.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
+  F.querySelectorAll('[name=nivel]').forEach(r=>r.addEventListener('change',()=>$('#nivDesc').textContent=NIVEIS[+r.value].d));
+  if($('#ocDel')) $('#ocDel').onclick=async()=>{ if(!confirm('Excluir esta ocorrência? Não dá para desfazer.')) return;
+    try{ await DB.delOc(o.id); S.oc=S.oc.filter(x=>x.id!==o.id); toast('Ocorrência excluída'); location.hash='#ocorrencias'; }catch(e){ toast(errMsg(e),true); } };
+  F.onsubmit=async ev=>{ ev.preventDefault();
+    let bad=null; F.querySelectorAll('[required]').forEach(el=>{ if(bad) return; if(el.type==='radio'){ if(!F.querySelector(`[name="${el.name}"]:checked`)) bad=el; } else if(!el.value.trim()) bad=el; });
+    if(bad){ bad.scrollIntoView({block:'center'}); toast('Preencha os campos obrigatórios (*)',true); return; }
+    const val=n=>{ const e=F.querySelector(`[name="${n}"]`); return !e||e.value===''?null:e.value.trim(); };
+    const rv=n=>{ const r=F.querySelector(`[name="${n}"]:checked`); return r?r.value:null; };
+    const b=n=>{ const r=rv(n); return r==null?null:r==='Sim'; };
+    const x={ unidade_id:+F.unidade_id.value, tipo:rv('tipo'), data_ocorrencia:val('data_ocorrencia'), hora:val('hora'), data_reporte:val('data_reporte'),
+      nivel: rv('nivel')==null?null:+rv('nivel'), estatistica:val('estatistica'), vinculo:val('vinculo'), turno:val('turno'), divisao:val('divisao'),
+      tempo_posto:val('tempo_posto'), local_ocorrencia:val('local_ocorrencia'), atividade:val('atividade'), descricao:val('descricao'),
+      trabalhando_sozinho:b('trabalhando_sozinho'), primeiros_socorros:b('primeiros_socorros'), atendimento_medico:b('atendimento_medico'), hospitalizado:b('hospitalizado'),
+      dias_hospital: F.dias_hospital.value===''?null:+F.dias_hospital.value, teste_alcool_drogas:b('teste_alcool_drogas'),
+      parte_corpo:val('parte_corpo'), natureza:val('natureza'), acoes:val('acoes'), status_acao:rv('status_acao')||'Aberta', observacao:val('observacao') };
+    x.ano=+x.data_ocorrencia.slice(0,4); x.mes=+x.data_ocorrencia.slice(5,7);
+    if(o) x.id=o.id;
+    $('#ocSave').disabled=true;
+    try{ const r=await DB.saveOc({...x}); if(o) Object.assign(o,r||x); else S.oc.push(r);
+      toast(o?'Alterações salvas':'Ocorrência registrada'); S.ocf=S.ocf||{}; S.ocf.ano=String(x.ano); location.hash='#ocorrencias'; }
+    catch(e){ toast(errMsg(e),true); $('#ocSave').disabled=false; } };
+}
+
 /* =====================================================================
    VIEW: HHT
    ===================================================================== */
@@ -809,6 +986,7 @@ async function viewAdmin(){
    ===================================================================== */
 async function carregar(){
   [S.unidades, S.acid, S.hht] = await Promise.all([DB.unidades(), DB.acidentes(), DB.hht()]);
+  try{ S.oc = await DB.ocorrencias(); S.ocErro=null; }catch(e){ S.oc=[]; S.ocErro=e; }
   S.unidades.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   S.acid.forEach(a=>{ a.dias_perdidos = a.dias_perdidos==null?null:+a.dias_perdidos; });
 }

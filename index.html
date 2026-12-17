@@ -321,6 +321,7 @@ function supaDB(){
     async perfil(email){ return chk(await sb.from('perfis').select('*').ilike('email',email).maybeSingle()); },
     async minhasUnidades(email){ const r=await sb.from('perfil_unidades').select('unidade_id').ilike('email',email); if(r.error) throw r.error; return r.data.map(x=>x.unidade_id); },
     perfilUnidades: () => all('perfil_unidades'),
+    async dump(){ const out={}; for(const t of ['unidades','perfis','perfil_unidades','acidentes','hht','ocorrencias','metas']){ try{ out[t]=await all(t); }catch(e){ out[t]=null; } } return out; },
     async setPerfilUnidades(email, ids){ chk(await sb.from('perfil_unidades').delete().eq('email',email)); if(ids.length) chk(await sb.from('perfil_unidades').insert(ids.map(u=>({email,unidade_id:u})))); },
     unidades: () => all('unidades','nome'),
     acidentes: () => all('acidentes','id'),
@@ -358,6 +359,7 @@ function demoDB(){
     async logout(){ try{localStorage.removeItem(KEY);}catch(e){} location.reload(); },
     async perfil(){ return d.perfis.find(p=>p.email===d.verComo) || d.perfis[0]; },
     async minhasUnidades(email){ const p=d.perfis.find(x=>x.email===email)||{}; return p.unidades||(p.unidade_id?[p.unidade_id]:[]); },
+    async dump(){ return {unidades:d.unidades,perfis:d.perfis,acidentes:d.acidentes,hht:d.hht,ocorrencias:d.ocorrencias||[],metas:d.metas||[]}; },
     async perfilUnidades(){ return d.perfis.flatMap(p=>(p.unidades||(p.unidade_id?[p.unidade_id]:[])).map(u=>({email:p.email,unidade_id:u}))); },
     async setPerfilUnidades(email, ids){ const p=d.perfis.find(x=>x.email===email); if(p){ p.unidades=ids; p.unidade_id=ids[0]||null; } save(); },
     async unidades(){ return d.unidades.slice(); },
@@ -576,6 +578,7 @@ function viewGeral(){
   const trU = id => traj.filter(a=>a.unidade_id===id).length, rcU = id => recl.filter(a=>a.unidade_id===id).length;
   const semTraj = S.f.classif==='sem-trajeto';
   $('#content').innerHTML = filtersHTML() + `
+    ${isAdmin()&&!S.demo&&(()=>{const u=ultimoBackup(); return !u||Date.now()-new Date(u)>7*864e5;})()?'<div class="note warn"><b>Backup:</b> faz mais de 7 dias (ou nunca) que o backup foi baixado neste computador. <a href="#admin">Fazer backup agora</a></div>':''}
     ${!seeAll()?'<div class="note">Você está vendo apenas a sua unidade. O comparativo completo aparece para administradores e gestores.</div>':''}
     <div class="kpis">
       <div class="kpi hero"><div class="l">Acidentes ${ano?'em '+ano:'(todos os anos)'}</div><div class="v">${fmt(I.total)}</div><div class="h">${semTraj?'sem trajeto · ':''}${unis.length} unidade(s)</div></div>
@@ -1296,6 +1299,35 @@ function bindMetas(){
     catch(e){ toast(errMsg(e),true); } };
 }
 
+
+/* =====================================================================
+   BACKUP (admin) — Excel legível + JSON para restauração
+   ===================================================================== */
+const BK_KEY='sigac_ultimo_backup';
+function ultimoBackup(){ try{ return localStorage.getItem(BK_KEY); }catch(e){ return null; } }
+function backupHTML(){
+  const u=ultimoBackup(); const dias=u?Math.floor((Date.now()-new Date(u))/864e5):null;
+  return `<div class="card c12"><h3>Backup</h3><div class="cs">O plano gratuito do Supabase não guarda cópias automáticas. Baixe o backup e salve na pasta de rede (ex.: uma vez por semana).</div>
+    ${dias==null?'<div class="note warn">Nenhum backup feito neste computador ainda.</div>':dias>7?`<div class="note warn">Último backup há <b>${dias} dias</b> (${fdate(u.slice(0,10))}). Faça um novo.</div>`:`<div class="note">Último backup: <b>${fdate(u.slice(0,10))}</b> (há ${dias} dia${dias===1?'':'s'}).</div>`}
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" id="bkGo">${ICON.xls}Baixar backup completo</button>
+    <span class="cs" style="align-self:center;margin:0">Gera 2 arquivos: <b>.xlsx</b> (para consultar) e <b>.json</b> (para restaurar, se um dia precisar).</span></div></div>`;
+}
+function bindBackup(){
+  if(!$('#bkGo')) return;
+  $('#bkGo').onclick=async()=>{ const b=$('#bkGo'); b.disabled=true; b.textContent='Gerando…';
+    try{
+      const d=await DB.dump(); const stamp=hoje();
+      const wb=XLSX.utils.book_new();
+      Object.entries(d).forEach(([t,rows])=>{ if(!rows) return; const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{vazio:''}]); XLSX.utils.book_append_sheet(wb,ws,t.slice(0,31)); });
+      XLSX.writeFile(wb,'SIGAC_backup_'+stamp+'.xlsx');
+      const blob=new Blob([JSON.stringify({sistema:'SIGAC',gerado_em:new Date().toISOString(),tabelas:d},null,1)],{type:'application/json'});
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='SIGAC_backup_'+stamp+'.json'; document.body.appendChild(a); a.click(); a.remove();
+      try{ localStorage.setItem(BK_KEY,new Date().toISOString()); }catch(e){}
+      const n=Object.values(d).reduce((s,r)=>s+(r?r.length:0),0);
+      toast('Backup gerado: '+n+' registros'); viewAdmin();
+    }catch(e){ toast(errMsg(e),true); b.disabled=false; b.textContent='Baixar backup completo'; } };
+}
+
 /* =====================================================================
    VIEW: HHT
    ===================================================================== */
@@ -1353,8 +1385,9 @@ async function viewAdmin(){
         <div class="f"><button class="btn pri">Salvar usuário</button></div>
       </form></div>
     ${metasHTML()}
+    ${backupHTML()}
   </div>`;
-  bindMetas();
+  bindMetas(); bindBackup();
   document.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{ const id=+b.dataset.us;
     try{ const r=await DB.saveUnidade({id,nome:$(`[data-un="${id}"]`).value.trim(),ativa:$(`[data-ua="${id}"]`).checked});
       Object.assign(S.unidades.find(u=>u.id===id),r); toast('Unidade salva'); viewAdmin(); }catch(e){ toast(errMsg(e),true);} });

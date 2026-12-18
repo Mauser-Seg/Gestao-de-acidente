@@ -579,17 +579,17 @@ const ROUTES = {
   analises:  {t:'Análises', s:'Pirâmide, Pareto, dia × turno, horário e partes do corpo', show:()=>true, fn:viewAnalises},
   relatorio: {t:'Relatório do mês', s:'Resumo pronto para imprimir ou salvar em PDF', show:()=>true, fn:viewRelatorio},
   tv:        {t:'Modo TV', s:'', show:()=>true, fn:viewTV},
-  novo:      {t:'Registrar acidente', s:'Preencha conforme o formulário de investigação', show:canEdit, fn:viewForm},
-  ocorrencia:{t:'Registrar near miss', s:'Incident Report 24h (F-SHEQ Europe-0051) — near miss e incidentes', show:canEdit, fn:viewOcForm},
+  novo:      {t:'Registrar acidente', s:'Preencha conforme o formulário de investigação', show:()=>true, nav:canEdit, fn:viewForm},
+  ocorrencia:{t:'Registrar near miss', s:'Incident Report 24h (F-SHEQ Europe-0051) — near miss e incidentes', show:()=>true, nav:canEdit, fn:viewOcForm},
   registros: {t:'Registros', s:'Consultar, editar e exportar', show:()=>true, fn:viewRegistros},
   ocorrencias:{t:'Registros', s:'', show:()=>true, nav:false, fn:()=>{ location.hash='#registros/oc'; }},
   hht:       {t:'HHT mensal', s:'Horas-homem trabalhadas — base para TF e TG', show:()=>true, fn:viewHHT},
   admin:     {t:'Unidades e usuários', s:'Administração', show:isAdmin, fn:viewAdmin},
 };
 function renderNav(){
-  let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencias') cur='registros'; if(cur==='ocorrencia' && location.hash.split('/')[1]) cur='registros';
-  $('#nav').innerHTML = Object.entries(ROUTES).filter(([k,r])=>r.show()&&r.nav!==false).map(([k,r],i)=>
-    (k==='novo'||k==='hht'?'<div class="sep"></div>':'')+
+  let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencias') cur='registros'; if(cur==='novo' && location.hash.split('/')[1]) cur='registros'; if(cur==='ocorrencia' && location.hash.split('/')[1]) cur='registros';
+  $('#nav').innerHTML = Object.entries(ROUTES).filter(([k,r])=>r.show()&&(typeof r.nav==='function'?r.nav():r.nav!==false)).map(([k,r],i)=>
+    (k===(canEdit()?'novo':'registros')||k==='hht'?'<div class="sep"></div>':'')+
     `<a href="#${k}" class="${k===cur?'on':''}">${ICON[k]}${r.t}</a>`).join('');
   const pn = {admin:'Administrador',gestor:'Gestor (todas as unidades)',unidade:(S.perfil.unidades.length>1?'Unidades ':'Unidade ')+S.perfil.unidades.map(uNome).join(', ')}[S.perfil.papel];
   $('#me').innerHTML = `<b>${esc(S.perfil.nome||S.perfil.email)}</b><span class="role">${esc(pn)}</span><button id="btnSair">Sair</button>`;

@@ -292,6 +292,7 @@ const L = {
   oc_estat:      ['Fr0t - com dias perdidos','Fr1t - sem dias perdidos','Não entra na estatística'],
   oc_tempo:      ['1 dia','Mais de 1 semana','Mais de 1 mês','Mais de 1 ano'],
   oc_status:     ['Aberta','Em andamento','Concluída'],
+  cs_conc:       ['Em análise','Confirmado como acidente do trabalho','Descartado — não ocupacional','Queixa ergonômica','Doença ocupacional em investigação'],
 };
 const NIVEIS = [
   {n:0, t:'0 · Muito baixo', c:'#16a34a', d:'Farpas, picadas de inseto, arranhões, hematomas, pequenos cortes, irritação leve'},
@@ -479,10 +480,10 @@ function abrirLista(key){
   const ta = acid.length?`<table><thead><tr><th>AAT</th><th>Data</th><th>Unidade</th><th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Local</th><th></th></tr></thead><tbody>
     ${acid.slice().sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+'')).map(a=>`<tr><td><b>${esc(a.aat||'—')}</b></td><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}</td><td class="n">${a.dias_perdidos??'—'}</td><td>${esc(a.natureza_lesao||'—')}</td><td>${esc(a.parte_corpo||'—')}</td><td>${esc(a.local_acidente||'—')}</td><td><a class="btn sm" href="#novo/${a.id}">${pode(a)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
   const to = oc.length?`<table><thead><tr><th>Tipo</th><th>Data</th><th>Unidade</th><th>Nível</th><th>Vínculo</th><th>Local</th><th>Ação</th><th></th></tr></thead><tbody>
-    ${oc.slice().sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)).map(o=>`<tr><td>${tipoTag(o.tipo)}${o.aat?` <small>AAT ${esc(o.aat)}</small>`:''}</td><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${o.nivel==null?'—':nivelTag(o.nivel)}</td><td>${esc(o.vinculo||'—')}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#ocorrencia/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
+    ${oc.slice().sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)).map(o=>`<tr><td>${tipoTag(o.tipo)}${o.aat?` <small>AAT ${esc(o.aat)}</small>`:''}</td><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${o.nivel==null?'—':nivelTag(o.nivel)}</td><td>${esc(o.vinculo||'—')}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#${o.tipo==='Caso suspeito'?'suspeito':'ocorrencia'}/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
   let m=$('#modal'); if(!m){ m=document.createElement('div'); m.id='modal'; document.body.appendChild(m); }
   m.innerHTML=`<div class="mbox" role="dialog" aria-label="${esc(titulo)}"><div class="mhead"><div><h3>${esc(titulo)}</h3><div class="cs">${acid.length} acidente(s)${oc.length?` · ${oc.length} ocorrência(s)`:''}</div></div><button class="btn sm" id="mClose">Fechar</button></div>
-    <div class="mbody">${ta?`<div class="tbl-wrap">${ta}</div>`:''}${to?`<h4 style="margin:14px 0 6px">Near miss / ocorrências</h4><div class="tbl-wrap">${to}</div>`:''}${!ta&&!to?'<div class="empty">Nenhum registro.</div>':''}</div></div>`;
+    <div class="mbody">${ta?`<div class="tbl-wrap">${ta}</div>`:''}${to?`<h4 style="margin:14px 0 6px">${oc.every(o=>o.tipo==='Caso suspeito')?'Casos suspeitos':'Near miss / ocorrências'}</h4><div class="tbl-wrap">${to}</div>`:''}${!ta&&!to?'<div class="empty">Nenhum registro.</div>':''}</div></div>`;
   m.className='show';
   const fechar=()=>{ m.className=''; m.innerHTML=''; document.removeEventListener('keydown',esc_); };
   const esc_=e=>{ if(e.key==='Escape') fechar(); };
@@ -558,6 +559,7 @@ const legendAfast = (ni=true) => `<div class="legend"><span><i style="background
    NAVEGAÇÃO
    ===================================================================== */
 const ICON = {
+  suspeito:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v3M11 14h.01"/></svg>',
   geral:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
   unidade:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/></svg>',
   novo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
@@ -581,13 +583,14 @@ const ROUTES = {
   tv:        {t:'Modo TV', s:'', show:()=>true, fn:viewTV},
   novo:      {t:'Registrar acidente', s:'Preencha conforme o formulário de investigação', show:()=>true, nav:canEdit, fn:viewForm},
   ocorrencia:{t:'Registrar near miss', s:'Incident Report 24h (F-SHEQ Europe-0051) — near miss e incidentes', show:()=>true, nav:canEdit, fn:viewOcForm},
+  suspeito:  {t:'Registrar caso suspeito', s:'Análise de caso suspeito — fica fora do total de acidentes', show:()=>true, nav:canEdit, fn:viewCsForm},
   registros: {t:'Registros', s:'Consultar, editar e exportar', show:()=>true, fn:viewRegistros},
   ocorrencias:{t:'Registros', s:'', show:()=>true, nav:false, fn:()=>{ location.hash='#registros/oc'; }},
   hht:       {t:'HHT mensal', s:'Horas-homem trabalhadas — base para TF e TG', show:()=>true, fn:viewHHT},
   admin:     {t:'Unidades e usuários', s:'Administração', show:isAdmin, fn:viewAdmin},
 };
 function renderNav(){
-  let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencias') cur='registros'; if(cur==='novo' && location.hash.split('/')[1]) cur='registros'; if(cur==='ocorrencia' && location.hash.split('/')[1]) cur='registros';
+  let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencias') cur='registros'; if(cur==='novo' && location.hash.split('/')[1]) cur='registros'; if(cur==='ocorrencia' && location.hash.split('/')[1]) cur='registros'; if(cur==='suspeito' && location.hash.split('/')[1]) cur='registros';
   $('#nav').innerHTML = Object.entries(ROUTES).filter(([k,r])=>r.show()&&(typeof r.nav==='function'?r.nav():r.nav!==false)).map(([k,r],i)=>
     (k===(canEdit()?'novo':'registros')||k==='hht'?'<div class="sep"></div>':'')+
     `<a href="#${k}" class="${k===cur?'on':''}">${ICON[k]}${r.t}</a>`).join('');
@@ -675,6 +678,7 @@ function viewGeral(){
   const recl = base.filter(a=>a.reclassificado&&passaVinc(a,F.vinc)&&passaEst(a,F.est)), reclNM = ocAno.filter(ocVeioDeAcid);
   const tmpA = base.filter(a=>ehTemp(a)&&!ehTraj(a)&&passaEst(a,F.est)), tmpN = ocBase.filter(o=>ehTemp(o)&&o.tipo==='Near Miss'&&passaEstOc(o,F.est));
   const nrA = base.filter(a=>naoRep(a)&&passaVinc(a,F.vinc)), nrO = ocBase.filter(o=>ocNaoRep(o)&&passaVinc(o,F.vinc));
+  const csG = (S.cs||[]).filter(o=>(!ano||o.ano===+ano)&&(seeAll()||meu(o.unidade_id))&&naUni(o)&&(!A.mesDe||o.mes>=+A.mesDe)&&(!A.mesAte||o.mes<=+A.mesAte)), csGa = csG.filter(o=>!o.conclusao||o.conclusao==='Em análise');
   const com = rows.filter(a=>a.afastamento==='Com afastamento'), sem = rows.filter(a=>a.afastamento==='Sem afastamento');
   const by = (arr,id) => arr.filter(x=>x.unidade_id===id);
   const K = (key,acid,oc,titulo) => kset(key,acid,oc,titulo);
@@ -693,6 +697,7 @@ function viewGeral(){
       <div class="kpi clk" ${K('nm',[],nm,'Near miss — '+per)}><div class="l">Near miss</div><div class="v">${fmt(nm.length)}</div><div class="h">${I.total?fmt(nm.length/I.total,1)+' por acidente · ':''}${ocAno.filter(o=>o.tipo!=='Near Miss').length} incidente(s) · ${ocAno.filter(o=>o.status_acao!=='Concluída').length} ação(ões) aberta(s)</div></div>
       <div class="kpi clk" ${K('tmp',tmpA,tmpN,'Temporários — '+per)}><div class="l">Temporários</div><div class="v">${fmt(tmpA.length)}</div><div class="h">acidente(s) · ${tmpN.length} near miss${F.vinc==='sem-temp'?' · fora do total (filtro)':''}</div></div>
       <div class="kpi clk" ${K('nrep',nrA,nrO,'Não reportados — '+per)}><div class="l">Não reportados</div><div class="v">${fmt(nrA.length+nrO.length)}</div><div class="h">${nrA.length} acid. · ${nrO.length} ocorr. · ${F.est==='rep'?'fora do total':F.est==='todos'?'incluídos no total':'só eles no total'}</div></div>
+      <div class="kpi clk" ${K('cs',[],csG,'Casos suspeitos — '+per)}><div class="l">Casos suspeitos</div><div class="v">${fmt(csG.length)}</div><div class="h">${csGa.length} em análise · ${csG.filter(o=>(o.conclusao||'').startsWith('Confirmado')).length} confirmado(s) · fora do total</div></div>
       <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}</div><div class="h">${I.H?'HHT '+fmt(I.H):'cadastre o HHT'}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
     </div>
@@ -780,6 +785,7 @@ function viewUnidade(){
   const nmUn = ocU.filter(o=>o.tipo==='Near Miss').length;
   const tmpU = doAnoU.filter(a=>ehTemp(a)&&!ehTraj(a)&&passaEst(a,E)), tmpNU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&ehTemp(o)&&o.tipo==='Near Miss'&&passaEstOc(o,E));
   const nrAU = doAnoU.filter(a=>naoRep(a)&&passaVinc(a,S.f.vinc)), nrOU = ocU0.filter(ocNaoRep);
+  const csU = (S.cs||[]).filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano));
   const K=(k,a,o,t)=>kset(k,a,o,t+' — '+uNome(uid)+(ano?' · '+ano:'')), comU=rows.filter(a=>a.afastamento==='Com afastamento'), semU=rows.filter(a=>a.afastamento==='Sem afastamento');
   const ultimo = S.acid.filter(a=>a.unidade_id===uid).sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+''))[0];
   const ys = todos.length? Array.from({length:Math.max(...todos.map(a=>a.ano))-Math.min(...todos.map(a=>a.ano))+1},(_,i)=>Math.min(...todos.map(a=>a.ano))+i):[];
@@ -794,6 +800,7 @@ function viewUnidade(){
       <div class="kpi clk" ${K('nm',[],ocU.filter(o=>o.tipo==='Near Miss'),'Near miss')}><div class="l">Near miss</div><div class="v">${fmt(nmUn)}</div><div class="h">${I.total?fmt(nmUn/I.total,1)+' por acidente':'quase acidentes reportados'}</div></div>
       <div class="kpi clk" ${K('tmp',tmpU,tmpNU,'Temporários')}><div class="l">Temporários</div><div class="v">${fmt(tmpU.length)}</div><div class="h">acidente(s) · ${tmpNU.length} near miss</div></div>
       <div class="kpi clk" ${K('nrep',nrAU,nrOU,'Não reportados')}><div class="l">Não reportados</div><div class="v">${fmt(nrAU.length+nrOU.length)}</div><div class="h">${nrAU.length} acid. · ${nrOU.length} ocorr. · ${E==='rep'?'fora do total':E==='todos'?'incluídos no total':'só eles no total'}</div></div>
+      <div class="kpi clk" ${K('cs',[],csU,'Casos suspeitos')}><div class="l">Casos suspeitos</div><div class="v">${fmt(csU.length)}</div><div class="h">${csU.filter(o=>!o.conclusao||o.conclusao==='Em análise').length} em análise · fora do total</div></div>
       <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}${semaforo(I.tf,ano?metaDe(uid,ano)?.meta_tf:null)}</div><div class="h">${I.H?`HHT de ${I.meses} mês(es)`:'sem HHT no período'}${ano&&metaDe(uid,ano)?.meta_tf!=null?` · meta ${fmt(metaDe(uid,ano).meta_tf,2)}`:''}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
     </div>
@@ -846,9 +853,10 @@ function tabelaAcid(rows, acoes=true){
       ${acoes?`<td>${(isAdmin()||(S.perfil.papel==='unidade'&&meu(a.unidade_id)))?`<a class="btn sm" href="#novo/${a.id}">Editar</a>`:`<a class="btn sm" href="#novo/${a.id}">Ver</a>`}</td>`:''}</tr>`).join('')}
     </tbody></table></div>`;
 }
-const abasReg = aba => `<div class="tabs"><a href="#registros" class="${aba!=='oc'?'on':''}">Acidentes <span>${S.acid.filter(a=>seeAll()||meu(a.unidade_id)).length}</span></a><a href="#registros/oc" class="${aba==='oc'?'on':''}">Near miss / ocorrências <span>${S.oc.length}</span></a></div>`;
+const abasReg = aba => `<div class="tabs"><a href="#registros" class="${aba!=='oc'?'on':''}">Acidentes <span>${S.acid.filter(a=>seeAll()||meu(a.unidade_id)).length}</span></a><a href="#registros/oc" class="${aba==='oc'?'on':''}">Near miss / ocorrências <span>${S.oc.length}</span></a><a href="#registros/cs" class="${aba==='cs'?'on':''}">Casos suspeitos <span>${(S.cs||[]).length}</span></a></div>`;
 function viewRegistros(aba){
   if(aba==='oc') return viewRegOc();
+  if(aba==='cs') return viewRegCs();
   const unis = S.unidades.filter(u=>seeAll()||meu(u.id));
   const st = S.reg || (S.reg={ano:'',uni:'',q:'',af:''});
   const ys = anos();
@@ -931,7 +939,7 @@ function viewForm(id){
   if(id && !a){ $('#content').innerHTML='<div class="empty">Registro não encontrado.</div>'; return; }
   const ro = a && !(isAdmin()||(S.perfil.papel==='unidade'&&meu(a.unidade_id)));
   if(!a && !canEdit()){ location.hash='#geral'; return; }
-  const v = a || { classificacao:'Típico', unidade_id: S.perfil.unidades[0]||null, dias_debitados:0 };
+  const v = a || { classificacao:'Típico', unidade_id: S.perfil.unidades[0]||null, dias_debitados:0, ...(S.preAcid||{}) }; S.preAcid=null;
   $('#pgTitle').textContent = a ? (ro?'Registro de acidente':'Editar registro') : 'Registrar acidente';
   $('#pgSub').textContent = a ? `${a.aat?'AAT '+a.aat+' · ':''}${uNome(a.unidade_id)} · ${a.data_acidente?fdate(a.data_acidente):a.ano}` : 'Preencha conforme o formulário de investigação';
   const unis = S.unidades.filter(u=>u.ativa!==false && (isAdmin()||meu(u.id)));
@@ -1059,7 +1067,8 @@ function viewForm(id){
    VIEW: OCORRÊNCIAS (Near Miss / Incidente — Incident Report 24h)
    ===================================================================== */
 const nivelTag = n => { const v=NIVEIS[n]; return v?`<span class="pill" style="background:${v.c}22;color:#18212d;border:1px solid ${v.c}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${v.c};margin-right:5px"></span>${esc(v.t)}</span>`:'—'; };
-const tipoTag = t => t==='Near Miss'?'<span class="pill sem">Near miss</span>':'<span class="pill com">Incidente</span>';
+const tipoTag = t => t==='Near Miss'?'<span class="pill sem">Near miss</span>':t==='Caso suspeito'?'<span class="pill warn">Caso suspeito</span>':'<span class="pill com">Incidente</span>';
+const concTag = c => !c||c==='Em análise'?'<span class="pill warn">Em análise</span>':c.startsWith('Confirmado')?'<span class="pill com">'+esc(c)+'</span>':'<span class="pill ni">'+esc(c)+'</span>';
 const statusTag = s => s==='Concluída'?'<span class="pill" style="background:#e6f4ec;color:#0b7a3b">Concluída</span>':s==='Em andamento'?'<span class="pill warn">Em andamento</span>':'<span class="pill ni">Aberta</span>';
 function viewOcorr(){
   if(S.ocErro){ $('#content').innerHTML=`<div class="note warn"><b>O módulo ainda não está ativo no banco.</b> Rode o arquivo <code>05_ocorrencias.sql</code> no Supabase (SQL Editor › Run) e recarregue a página.<br><small>${esc(errMsg(S.ocErro))}</small></div>`; return; }
@@ -1201,6 +1210,92 @@ function viewOcForm(id){
     try{ const r=await DB.saveOc({...x}); if(o) Object.assign(o,r||x); else S.oc.push(r);
       toast(o?'Alterações salvas':'Ocorrência registrada'); S.ocf=S.ocf||{}; S.ocf.ano=String(x.ano); location.hash='#registros/oc'; }
     catch(e){ toast(errMsg(e),true); $('#ocSave').disabled=false; } };
+}
+
+/* =====================================================================
+   CASOS SUSPEITOS — análise separada; não entra no total de acidentes
+   ===================================================================== */
+function viewRegCs(){
+  $('#pgSub').textContent='Casos suspeitos — fora do total de acidentes';
+  if(S.ocErro){ $('#content').innerHTML=abasReg('cs')+`<div class="note warn">Rode o <code>05_ocorrencias.sql</code> e o <code>14_casos_suspeitos.sql</code> no Supabase.</div>`; return; }
+  const unis = S.unidades.filter(u=>seeAll()||meu(u.id));
+  const st = S.csr || (S.csr={ano:'',uni:'',conc:''});
+  const ys=[...new Set(S.cs.map(o=>o.ano))].filter(Boolean).sort((a,b)=>b-a);
+  if(canEdit()) $('#pgActions').innerHTML=`<a class="btn pri" href="#suspeito">${ICON.suspeito}Registrar caso suspeito</a>`;
+  $('#content').innerHTML = abasReg('cs') + `<div class="note">Caso suspeito = queixa ou ocorrência em análise para saber se é acidente do trabalho. Não entra no total de acidentes nem nas taxas; aparece só no card próprio. Se for confirmado, registre o acidente normalmente.</div>
+    <div class="filters">
+      <label>Ano<select id="cAno"><option value="">Todos</option>${ys.map(y=>`<option ${+st.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
+      ${unis.length>1?`<label>Unidade<select id="cUni"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+st.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+      <label>Conclusão<select id="cConc"><option value="">Todas</option>${L.cs_conc.map(c=>`<option ${st.conc===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
+    </div><div class="card" id="cTbl"></div>`;
+  const pode = r => isAdmin()||(S.perfil.papel==='unidade'&&meu(r.unidade_id));
+  const draw=()=>{
+    const rows=S.cs.filter(o=>(seeAll()||meu(o.unidade_id))&&(!st.ano||o.ano===+st.ano)&&(!st.uni||o.unidade_id===+st.uni)&&(!st.conc||(o.conclusao||'Em análise')===st.conc))
+      .sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia));
+    $('#cTbl').innerHTML = rows.length?`<div class="cs" style="margin-bottom:8px">${rows.length} caso(s)</div><div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Unidade</th><th>Local</th><th>Parte do corpo</th><th>Queixa / natureza</th><th>Conclusão</th><th>Ação</th><th></th></tr></thead><tbody>
+      ${rows.map(o=>`<tr><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${esc(o.parte_corpo||'—')}</td><td>${esc(o.natureza||'—')}</td><td>${concTag(o.conclusao)}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#suspeito/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table></div>`
+      :'<div class="empty">Nenhum caso suspeito registrado.</div>';
+  };
+  [['cAno','ano'],['cUni','uni'],['cConc','conc']].forEach(([id,k])=>{const e=$('#'+id); if(e) e.onchange=()=>{st[k]=e.value; draw();};});
+  draw();
+}
+function viewCsForm(id){
+  if(S.ocErro){ viewRegCs(); return; }
+  const o = id ? S.cs.find(x=>x.id===+id) : null;
+  if(id && !o){ $('#content').innerHTML='<div class="empty">Caso não encontrado.</div>'; return; }
+  const ro = o && !(isAdmin()||(S.perfil.papel==='unidade'&&meu(o.unidade_id)));
+  if(!o && !canEdit()){ location.hash='#registros/cs'; return; }
+  const v = o || { unidade_id:S.perfil.unidades[0]||null, data_reporte:hoje(), status_acao:'Aberta', conclusao:'Em análise' };
+  $('#pgTitle').textContent = o ? (ro?'Caso suspeito':'Editar caso suspeito') : 'Registrar caso suspeito';
+  const unis = S.unidades.filter(u=>u.ativa!==false && (isAdmin()||meu(u.id)));
+  const radio=(name,list,val)=>`<div class="seg">${list.map(x=>`<label><input type="radio" name="${name}" value="${esc(x)}" ${x===val?'checked':''}>${esc(x)}</label>`).join('')}</div>`;
+  $('#content').innerHTML = `<form class="form" id="fCs" novalidate>
+    <div class="note warn"><b>Não informe dados pessoais:</b> nome, matrícula, idade ou CID. Use no máximo as iniciais na observação.</div>
+    <div class="note">O caso suspeito <b>não entra no total de acidentes</b> nem nas taxas — aparece só no card "Casos suspeitos".</div>
+    <div class="fs"><h3><span class="num">1</span>Identificação</h3><div class="row">
+      <label class="f"><span>Unidade <em>*</em></span><select name="unidade_id" required ${unis.length>1?'':'disabled'}>${unis.map(u=>`<option value="${u.id}" ${u.id===v.unidade_id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>
+      <label class="f"><span>Data do relato <em>*</em></span><input type="date" name="data_ocorrencia" value="${v.data_ocorrencia||''}" max="${hoje()}" required></label>
+      <label class="f"><span>Hora</span><input type="time" name="hora" value="${(v.hora||'').slice(0,5)}"></label>
+      <label class="f"><span>Data da análise</span><input type="date" name="data_reporte" value="${v.data_reporte||''}"></label>
+      <label class="f"><span>Vínculo</span>${sel('vinculo',L.oc_vinculo,v.vinculo,{outro:false})}</label>
+      <label class="f"><span>Turno</span>${sel('turno',L.turno,v.turno,{outro:false})}</label>
+      <label class="f"><span>Área</span><input name="divisao" value="${esc(v.divisao||'')}"></label>
+      <label class="f"><span>Local <em>*</em></span><input name="local_ocorrencia" value="${esc(v.local_ocorrencia||'')}" required></label>
+    </div></div>
+    <div class="fs"><h3><span class="num">2</span>Relato</h3><div class="row">
+      <label class="f"><span>Parte do corpo</span><input name="parte_corpo" value="${esc(v.parte_corpo||'')}" placeholder="ex.: punho direito"></label>
+      <label class="f"><span>Queixa / natureza</span><input name="natureza" value="${esc(v.natureza||'')}" placeholder="ex.: dor, suposta torção (sem CID)"></label>
+      <label class="f full"><span>Descrição <em>*</em></span><textarea name="descricao" required placeholder="O que foi relatado e o que a análise verificou, sem citar nomes">${esc(v.descricao||'')}</textarea></label>
+    </div></div>
+    <div class="fs"><h3><span class="num">3</span>Conclusão e ações</h3><div class="row">
+      <div class="f full"><span>Conclusão da análise</span>${radio('conclusao',L.cs_conc,v.conclusao||'Em análise')}<small>Se for confirmado como acidente do trabalho, registre também o acidente em "Registrar acidente".</small></div>
+      <label class="f full"><span>Ações</span><textarea name="acoes">${esc(v.acoes||'')}</textarea></label>
+      <div class="f full"><span>Status da ação</span>${radio('status_acao',L.oc_status,v.status_acao)}</div>
+      <label class="f full"><span>Observação</span><input name="observacao" value="${esc(v.observacao||'')}"></label>
+    </div></div>
+    ${ro?'':`<div class="actions">${o?'<button type="button" class="btn danger" id="csDel" style="margin-right:auto">Excluir</button>':''}${o&&(v.conclusao||'').startsWith('Confirmado')?'<button type="button" class="btn" id="csAcid">Registrar como acidente</button>':''}<a class="btn" href="#registros/cs">Cancelar</a><button class="btn pri" id="csSave">${o?'Salvar alterações':'Registrar caso'}</button></div>`}
+  </form>`;
+  const F=$('#fCs');
+  if(ro) F.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
+  if($('#csDel')) $('#csDel').onclick=async()=>{ if(!confirm('Excluir este caso? Não dá para desfazer.')) return;
+    try{ await DB.delOc(o.id); S.cs=S.cs.filter(x=>x.id!==o.id); toast('Caso excluído'); location.hash='#registros/cs'; }catch(e){ toast(errMsg(e),true); } };
+  if($('#csAcid')) $('#csAcid').onclick=()=>{ S.preAcid={ unidade_id:o.unidade_id, data_acidente:o.data_ocorrencia, hora:o.hora, local_acidente:o.local_ocorrencia, area_colaborador:o.divisao,
+    turno:o.turno, parte_corpo_detalhe:o.parte_corpo, descricao:o.descricao, observacao:'Veio de caso suspeito de '+fdate(o.data_ocorrencia) }; location.hash='#novo'; };
+  F.onsubmit=async ev=>{ ev.preventDefault();
+    let bad=null; F.querySelectorAll('[required]').forEach(el=>{ if(!bad&&!el.value.trim()) bad=el; });
+    if(bad){ bad.scrollIntoView({block:'center'}); toast('Preencha os campos obrigatórios (*)',true); return; }
+    const val=n=>{ const e=F.querySelector(`[name="${n}"]`); return !e||e.value===''?null:e.value.trim(); };
+    const rv=n=>{ const r=F.querySelector(`[name="${n}"]:checked`); return r?r.value:null; };
+    const x={ unidade_id:+F.unidade_id.value, tipo:'Caso suspeito', data_ocorrencia:val('data_ocorrencia'), hora:val('hora'), data_reporte:val('data_reporte'),
+      vinculo:val('vinculo'), turno:val('turno'), divisao:val('divisao'), local_ocorrencia:val('local_ocorrencia'), parte_corpo:val('parte_corpo'), natureza:val('natureza'),
+      descricao:val('descricao'), conclusao:rv('conclusao')||'Em análise', acoes:val('acoes'), status_acao:rv('status_acao')||'Aberta', observacao:val('observacao'),
+      estatistica:'Não entra na estatística' };
+    x.ano=+x.data_ocorrencia.slice(0,4); x.mes=+x.data_ocorrencia.slice(5,7);
+    if(o) x.id=o.id;
+    $('#csSave').disabled=true;
+    try{ const r=await DB.saveOc({...x}); if(o) Object.assign(o,r||x); else S.cs.push(r||x);
+      toast(o?'Alterações salvas':'Caso registrado'); location.hash='#registros/cs'; }
+    catch(e){ toast(/conclusao|check constraint|tipo/i.test(errMsg(e))?'Rode o 14_casos_suspeitos.sql no Supabase para ativar os casos suspeitos.':errMsg(e),true); $('#csSave').disabled=false; } };
 }
 
 
@@ -1425,6 +1520,7 @@ function viewRelatorio(){
   const IM=indic(tipM,hM), IY=indic(tipY,hY);
   const s12=serie12(ids, mm(Y,M), 12); const l12=s12[s12.length-1]||{};
   const ocM=S.oc.filter(o=>ids.includes(o.unidade_id)&&o.ano===Y&&o.mes===M), ocY=S.oc.filter(o=>ids.includes(o.unidade_id)&&o.ano===Y&&o.mes<=M);
+  const csM=(S.cs||[]).filter(o=>ids.includes(o.unidade_id)&&o.ano===Y&&o.mes===M), csY=(S.cs||[]).filter(o=>ids.includes(o.unidade_id)&&o.ano===Y&&o.mes<=M);
   const nomeMes = MESES[M-1]+'/'+Y;
   const opts=[]; for(let i=0;i<24;i++){ const dt=new Date(d0.getFullYear(), d0.getMonth()-i, 1); opts.push(dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')); }
   $('#pgActions').innerHTML=`<button class="btn pri" id="relPrint">Imprimir / salvar PDF</button>`;
@@ -1446,6 +1542,7 @@ function viewRelatorio(){
         <tr><td>Temporários (acidentes / near miss) — fora da contagem corporativa</td><td class="n">${mes.filter(a=>ehTemp(a)&&!ehTraj(a)).length} / ${ocM.filter(o=>ehTemp(o)&&o.tipo==='Near Miss').length}</td><td class="n">${ytd.filter(a=>ehTemp(a)&&!ehTraj(a)).length} / ${ocY.filter(o=>ehTemp(o)&&o.tipo==='Near Miss').length}</td></tr>
         <tr><td>Não reportados (fora da estatística)</td><td class="n">${mes.filter(naoRep).length+ocM.filter(ocNaoRep).length}</td><td class="n">${ytd.filter(naoRep).length+ocY.filter(ocNaoRep).length}</td></tr>
         <tr><td>Incidentes (24h)</td><td class="n">${ocM.filter(o=>o.tipo==='Incidente').length}</td><td class="n">${ocY.filter(o=>o.tipo==='Incidente').length}</td></tr>
+        <tr><td>Casos suspeitos (fora do total)</td><td class="n">${csM.length}</td><td class="n">${csY.length}</td></tr>
         <tr><td>HHT</td><td class="n">${fmt(IM.H)}</td><td class="n">${fmt(IY.H)}</td></tr>
         <tr><td>Taxa de frequência (NBR 14280)</td><td class="n">${fmt(IM.tf,2)}</td><td class="n">${fmt(IY.tf,2)}</td></tr>
         <tr><td>Taxa de gravidade (NBR 14280)</td><td class="n">${fmt(IM.tg,0)}</td><td class="n">${fmt(IY.tg,0)}</td></tr>
@@ -1657,7 +1754,7 @@ async function viewAdmin(){
    ===================================================================== */
 async function carregar(){
   [S.unidades, S.acid, S.hht] = await Promise.all([DB.unidades(), DB.acidentes(), DB.hht()]);
-  try{ S.oc = await DB.ocorrencias(); S.ocErro=null; }catch(e){ S.oc=[]; S.ocErro=e; }
+  try{ const oa = await DB.ocorrencias(); S.cs = oa.filter(o=>o.tipo==='Caso suspeito'); S.oc = oa.filter(o=>o.tipo!=='Caso suspeito'); S.ocErro=null; }catch(e){ S.oc=[]; S.cs=[]; S.ocErro=e; }
   try{ S.metas = await DB.metas(); S.metasErro=null; }catch(e){ S.metas=[]; S.metasErro=e; }
   S.unidades.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   S.acid.forEach(a=>{ a.dias_perdidos = a.dias_perdidos==null?null:+a.dias_perdidos; });

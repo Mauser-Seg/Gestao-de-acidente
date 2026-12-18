@@ -32,6 +32,9 @@ a{color:var(--brand-2)}
 .app{display:grid;grid-template-columns:var(--sw) 1fr;min-height:100vh;transition:grid-template-columns .2s}
 body.navmin{--sw:68px}
 .side{background:var(--brand);color:#dbe6f1;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:hidden auto;padding-top:20px}
+.side{scrollbar-width:none}.side::-webkit-scrollbar{display:none}
+@media (max-height:820px) and (min-width:821px){.side{padding-top:12px}.nav{padding:6px 10px}.nav a,.navtog{min-height:34px;height:auto}.navtog{height:34px}.nav .sep{margin:5px 6px}.me{padding:10px 12px}.me .role{margin:2px 0 6px}.strip{margin-bottom:8px}}
+@media (max-height:680px) and (min-width:821px){.nav a,.navtog{min-height:31px}.navtog{height:31px}.nav a svg,.navtog svg{width:18px;height:18px}}
 .strip{display:flex;height:4px;border-radius:2px;overflow:hidden;margin:0 16px 12px}.strip i{flex:1}
 .navtog{display:flex;align-items:center;gap:12px;height:42px;margin:0 10px;padding:0 13px;border:0;border-radius:9px;background:transparent;color:#c9d7e5;cursor:pointer;font-weight:500;white-space:nowrap}
 .navtog:hover{background:rgba(255,255,255,.07);color:#fff}.navtog svg{width:20px;height:20px;flex:none}

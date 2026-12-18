@@ -131,6 +131,18 @@ td.wrap{white-space:normal;min-width:200px;max-width:340px}
 .seg label:has(input:checked){background:var(--brand-2);color:#fff}
 .note{background:#eef5fd;border:1px solid #cfe2f8;color:#1b4a7a;border-radius:8px;padding:10px 12px;font-size:12.5px;margin-bottom:14px}
 .note.warn{background:var(--warn-bg);border-color:#f3dca5;color:#7a4d00}
+.filters .vis{flex-basis:100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-bottom:6px;border-bottom:1px dashed var(--line);margin-bottom:2px}
+.filters .vis span{font-size:12px;font-weight:600;color:var(--text-2)}
+details.adv{flex-basis:100%}details.adv summary{cursor:pointer;font-weight:600;color:var(--brand-2);font-size:13px;padding:4px 0}
+.adv-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:8px}
+.adv-g label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.3px}
+.kpi.clk{cursor:pointer;transition:box-shadow .15s,transform .15s}.kpi.clk:hover{box-shadow:0 4px 14px rgba(16,24,40,.12);transform:translateY(-1px)}
+a.kl{cursor:pointer;color:var(--brand-2);font-weight:700;text-decoration:underline dotted}
+#modal{display:none;position:fixed;inset:0;background:rgba(15,25,40,.45);z-index:60;padding:30px 16px;overflow:auto}
+#modal.show{display:block}
+#modal .mbox{background:#fff;border-radius:12px;max-width:1100px;margin:0 auto;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+#modal .mhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:16px 20px;border-bottom:1px solid var(--line)}
+#modal .mhead h3{margin:0;font-size:16px}#modal .mbody{padding:14px 20px 20px}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin-bottom:14px}
 .tabs a{padding:9px 16px;text-decoration:none;color:var(--text-2);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:6px 6px 0 0}
 .tabs a:hover{background:#eef2f7}.tabs a.on{color:var(--brand-2);border-bottom-color:var(--brand-2)}
@@ -296,7 +308,7 @@ const NI = 'Não informado';
    ESTADO
    ===================================================================== */
 const S = { user:null, perfil:null, unidades:[], acid:[], hht:[], oc:[], ocErro:null, metas:[], metasErro:null, perfis:[], charts:{}, demo:false,
-            f:{ ano:'', unidade:'', classif:'sem-trajeto', vinc:'' } };
+            f:{ ano:'', unidade:'', classif:'sem-trajeto', vinc:'', est:'rep' }, fa:null, kset:{} };
 
 /* =====================================================================
    CAMADA DE DADOS — Supabase  |  Demonstração (localStorage)
@@ -426,10 +438,57 @@ const anos = () => [...new Set(S.acid.map(a=>a.ano).concat(S.hht.map(h=>h.ano)))
 const ehTemp = r => r.vinculo==='Temporário';
 const naoRep = a => a.reportavel===false;
 const ocNaoRep = o => o.estatistica==='Não entra na estatística';
-const passaVinc = (r,v) => !v || (v==='sem-temp' ? !ehTemp(r) : ehTemp(r));
-function filtra(rows, {ano, unidade, classif, vinc}={}){
-  return rows.filter(a => (!ano || a.ano===+ano) && (!unidade || a.unidade_id===+unidade) && passaVinc(a,vinc) &&
-    (!classif || classif==='todas' ? true : classif==='sem-trajeto' ? a.classificacao!=='Trajeto' : a.classificacao===classif));
+const ehTerc = r => r.vinculo==='Terceiro';
+const passaVinc = (r,v) => !v || (v==='sem-temp' ? !ehTemp(r) : v==='so-temp' ? ehTemp(r) : v==='sem-terc' ? !ehTerc(r) : v==='so-terc' ? ehTerc(r) : v==='corp' ? !ehTerc(r) : true);
+const passaEst = (a,e) => !e || e==='todos' ? true : e==='rep' ? !naoRep(a) : naoRep(a);
+const passaEstOc = (o,e) => !e || e==='todos' ? true : e==='rep' ? !ocNaoRep(o) : ocNaoRep(o);
+const passaClassif = (a,c) => !c || c==='todas' ? true : c==='sem-trajeto' ? a.classificacao!=='Trajeto' : a.classificacao===c;
+function filtra(rows, {ano, unidade, classif, vinc, est}={}){
+  return rows.filter(a => (!ano || a.ano===+ano) && (!unidade || a.unidade_id===+unidade) && passaVinc(a,vinc) && passaEst(a,est) && passaClassif(a,classif));
+}
+/* filtros avançados do Panorama */
+const FA0 = () => ({mesDe:'',mesAte:'',uni:'',af:'',turno:'',area:'',tipo:'',nat:'',parte:'',agente:'',local:'',recl:'',aat:''});
+const mesOk = m => { const A=S.fa; if(!A.mesDe&&!A.mesAte) return true; if(!m) return false; return (!A.mesDe||m>=+A.mesDe)&&(!A.mesAte||m<=+A.mesAte); };
+const passaMesH = h => mesOk(h.mes);
+function advAcid(a){ const A=S.fa;
+  return mesOk(a.mes) && (!A.af||a.afastamento===A.af) && (!A.turno||(a.turno||NI)===A.turno) && (!A.area||(a.area_colaborador||NI)===A.area) &&
+    (!A.tipo||(a.tipo_acidente||NI)===A.tipo) && (!A.nat||(a.natureza_lesao||NI)===A.nat) && (!A.parte||(a.parte_corpo||NI)===A.parte) &&
+    (!A.agente||(a.agente_causador||NI)===A.agente) && (!A.local||(a.local_acidente||NI)===A.local) &&
+    (!A.recl||(A.recl==='so'?!!a.reclassificado:!a.reclassificado)) && (!A.aat||String(a.aat||'').toLowerCase().includes(A.aat.toLowerCase())); }
+function advOc(o){ const A=S.fa;
+  return mesOk(o.mes) && (!A.turno||(o.turno||NI)===A.turno) && (!A.area||(o.divisao||NI)===A.area) && (!A.local||(o.local_ocorrencia||NI)===A.local) &&
+    (!A.recl||(A.recl==='so'?ocVeioDeAcid(o):!ocVeioDeAcid(o))) && !A.af && !A.tipo && !A.nat && !A.parte && !A.agente && !A.aat; }
+function resumoFiltro(){ const F=S.f; const t=[];
+  t.push(F.est==='rep'?'só reportados':F.est==='todos'?'inclui não reportados':'só não reportados');
+  t.push(F.classif==='sem-trajeto'?'sem trajeto':F.classif==='todas'?'com trajeto':F.classif.toLowerCase());
+  if(F.vinc) t.push({'sem-temp':'sem temporários','so-temp':'só temporários','sem-terc':'sem terceiros','so-terc':'só terceiros','corp':'sem terceiros'}[F.vinc]);
+  return t.join(' · '); }
+/* números clicáveis: guarda a lista de registros por trás de cada número */
+function kset(key, acid, oc, titulo){
+  S.kset[key]={acid,oc,titulo};
+  const lin = acid.slice(0,12).map(a=>`${a.aat?'AAT '+a.aat:'sem AAT'} · ${a.data_acidente?fdate(a.data_acidente):a.ano} · ${uNome(a.unidade_id)} · ${a.natureza_lesao||a.classificacao||''}`)
+    .concat(oc.slice(0,Math.max(0,12-acid.length)).map(o=>`${o.tipo} · ${fdate(o.data_ocorrencia)} · ${uNome(o.unidade_id)} · ${o.local_ocorrencia||''}`));
+  const n=acid.length+oc.length;
+  const tip = n ? lin.join('\n')+(n>12?`\n… e mais ${n-12}`:'')+'\n(clique para abrir a lista)' : 'Nenhum registro';
+  return `data-k="${esc(key)}" title="${esc(tip.replace(/\\n/g,'\n'))}"`;
+}
+function bindKset(){ document.querySelectorAll('[data-k]').forEach(el=>el.onclick=e=>{ e.preventDefault(); abrirLista(el.dataset.k); }); }
+function abrirLista(key){
+  const k=S.kset[key]; if(!k) return; const {acid,oc,titulo}=k;
+  const pode = r => isAdmin()||(S.perfil.papel==='unidade'&&meu(r.unidade_id));
+  const ta = acid.length?`<table><thead><tr><th>AAT</th><th>Data</th><th>Unidade</th><th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Local</th><th></th></tr></thead><tbody>
+    ${acid.slice().sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+'')).map(a=>`<tr><td><b>${esc(a.aat||'—')}</b></td><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}</td><td class="n">${a.dias_perdidos??'—'}</td><td>${esc(a.natureza_lesao||'—')}</td><td>${esc(a.parte_corpo||'—')}</td><td>${esc(a.local_acidente||'—')}</td><td><a class="btn sm" href="#novo/${a.id}">${pode(a)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
+  const to = oc.length?`<table><thead><tr><th>Tipo</th><th>Data</th><th>Unidade</th><th>Nível</th><th>Vínculo</th><th>Local</th><th>Ação</th><th></th></tr></thead><tbody>
+    ${oc.slice().sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)).map(o=>`<tr><td>${tipoTag(o.tipo)}${o.aat?` <small>AAT ${esc(o.aat)}</small>`:''}</td><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${o.nivel==null?'—':nivelTag(o.nivel)}</td><td>${esc(o.vinculo||'—')}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#ocorrencia/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
+  let m=$('#modal'); if(!m){ m=document.createElement('div'); m.id='modal'; document.body.appendChild(m); }
+  m.innerHTML=`<div class="mbox" role="dialog" aria-label="${esc(titulo)}"><div class="mhead"><div><h3>${esc(titulo)}</h3><div class="cs">${acid.length} acidente(s)${oc.length?` · ${oc.length} ocorrência(s)`:''}</div></div><button class="btn sm" id="mClose">Fechar</button></div>
+    <div class="mbody">${ta?`<div class="tbl-wrap">${ta}</div>`:''}${to?`<h4 style="margin:14px 0 6px">Near miss / ocorrências</h4><div class="tbl-wrap">${to}</div>`:''}${!ta&&!to?'<div class="empty">Nenhum registro.</div>':''}</div></div>`;
+  m.className='show';
+  const fechar=()=>{ m.className=''; m.innerHTML=''; document.removeEventListener('keydown',esc_); };
+  const esc_=e=>{ if(e.key==='Escape') fechar(); };
+  document.addEventListener('keydown',esc_);
+  $('#mClose').onclick=fechar; m.onclick=e=>{ if(e.target===m) fechar(); };
+  m.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',fechar));
 }
 function indic(rows, hhtRows){
   const com = rows.filter(a=>a.afastamento==='Com afastamento');
@@ -549,23 +608,46 @@ function route(){
 }
 
 /* ---------- filtros compartilhados ---------- */
-function filtersHTML({unidade=false, classif=true}={}){
-  const ys=anos();
+function filtersHTML({unidade=false, classif=true, avancado=false}={}){
+  const ys=anos(); const F=S.f; const A=S.fa;
   const uOpts = S.unidades.filter(u=>seeAll()||meu(u.id));
+  const sel_=(id,lab,val,opts)=>`<label>${lab}<select id="${id}">${opts.map(([v,t])=>`<option value="${esc(v)}" ${String(val)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const distinct=(campo,ocCampo)=>[...new Set(S.acid.filter(a=>seeAll()||meu(a.unidade_id)).map(a=>a[campo]||NI).concat(ocCampo?S.oc.map(o=>o[ocCampo]||NI):[]))].sort((a,b)=>a.localeCompare(b,'pt')).map(v=>[v,v]);
+  const nAtivos = avancado ? Object.entries(A).filter(([k,v])=>v).length : 0;
   return `<div class="filters">
-    <label>Ano<select id="fAno"><option value="">Todos os anos</option>${ys.map(y=>`<option ${+S.f.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
-    ${unidade?`<label>Unidade<select id="fUni" ${uOpts.length>1?'':'disabled'}>${uOpts.map(u=>`<option value="${u.id}" ${+S.f.unidade===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
-    ${classif?`<label>Classificação<select id="fCls"><option value="sem-trajeto" ${S.f.classif==='sem-trajeto'?'selected':''}>Sem trajeto (padrão)</option><option value="todas" ${S.f.classif==='todas'?'selected':''}>Todas (inclui trajeto)</option>${L.classificacao.map(c=>`<option ${S.f.classif===c?'selected':''}>${c}</option>`).join('')}</select></label>`:''}
-    ${classif?`<label>Vínculo<select id="fVin"><option value="" ${!S.f.vinc?'selected':''}>Todos</option><option value="sem-temp" ${S.f.vinc==='sem-temp'?'selected':''}>Sem temporários</option><option value="so-temp" ${S.f.vinc==='so-temp'?'selected':''}>Só temporários</option></select></label>`:''}
+    ${avancado?`<div class="vis"><span>Visão rápida:</span><button class="btn sm ${F.est==='rep'&&F.classif==='sem-trajeto'&&F.vinc==='sem-terc'?'pri':''}" id="vCorp" title="Só reportados · sem trajeto · sem terceiros — como o reporte corporativo (Fr0t/Fr1t)">Visão corporativa</button><button class="btn sm ${F.est==='todos'&&F.classif==='sem-trajeto'&&!F.vinc?'pri':''}" id="vReal" title="Todos os acidentes, inclusive não reportados, temporários e terceiros (trajeto continua à parte)">Visão real</button><button class="btn sm" id="vLimpa">Limpar filtros</button></div>`:''}
+    <label>Ano<select id="fAno"><option value="">Todos os anos</option>${ys.map(y=>`<option ${+F.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
+    ${avancado?sel_('aMesDe','Mês de',A.mesDe,[['','Jan']].concat(MESES.slice(1).map((m,i)=>[i+2,m])))+sel_('aMesAte','Mês até',A.mesAte,[['','Dez']].concat(MESES.slice(0,11).map((m,i)=>[i+1,m]))):''}
+    ${unidade?`<label>Unidade<select id="fUni" ${uOpts.length>1?'':'disabled'}>${uOpts.map(u=>`<option value="${u.id}" ${+F.unidade===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+    ${avancado&&uOpts.length>1?sel_('aUni','Unidade',A.uni,[['','Todas']].concat(uOpts.filter(u=>u.ativa!==false).map(u=>[u.id,u.nome]))):''}
+    ${classif?sel_('fEst','Estatística',F.est,[['rep','Só reportados (padrão)'],['todos','Todos (inclui não reportados)'],['nrep','Só não reportados']]):''}
+    ${classif?`<label>Classificação<select id="fCls"><option value="sem-trajeto" ${F.classif==='sem-trajeto'?'selected':''}>Sem trajeto (padrão)</option><option value="todas" ${F.classif==='todas'?'selected':''}>Todas (inclui trajeto)</option>${L.classificacao.map(c=>`<option ${F.classif===c?'selected':''}>${c}</option>`).join('')}</select></label>`:''}
+    ${classif?sel_('fVin','Vínculo',F.vinc,[['','Todos'],['sem-temp','Sem temporários'],['so-temp','Só temporários'],['sem-terc','Sem terceiros'],['so-terc','Só terceiros']]):''}
+    ${avancado?`<details class="adv" ${S.advOpen?'open':''}><summary>Mais filtros${nAtivos?` <span class="pill warn">${nAtivos} ativo(s)</span>`:''}</summary><div class="adv-g">
+      ${sel_('aAf','Afastamento',A.af,[['','Todos'],['Com afastamento','Com afastamento'],['Sem afastamento','Sem afastamento'],[NI,NI]])}
+      ${sel_('aRecl','Reclassificados',A.recl,[['','Todos'],['so','Só reclassificados'],['sem','Sem reclassificados']])}
+      ${sel_('aTurno','Turno',A.turno,[['','Todos']].concat(distinct('turno','turno')))}
+      ${sel_('aArea','Área',A.area,[['','Todas']].concat(distinct('area_colaborador','divisao')))}
+      ${sel_('aLocal','Local',A.local,[['','Todos']].concat(distinct('local_acidente','local_ocorrencia')))}
+      ${sel_('aTipo','Tipo de acidente',A.tipo,[['','Todos']].concat(distinct('tipo_acidente')))}
+      ${sel_('aNat','Natureza da lesão',A.nat,[['','Todas']].concat(distinct('natureza_lesao')))}
+      ${sel_('aParte','Parte do corpo',A.parte,[['','Todas']].concat(distinct('parte_corpo')))}
+      ${sel_('aAgente','Agente causador',A.agente,[['','Todos']].concat(distinct('agente_causador')))}
+      <label>Nº AAT<input id="aAat" value="${esc(A.aat)}" placeholder="ex.: 006/2026"></label>
+    </div><div class="cs" style="margin-top:6px">Filtros de afastamento, tipo, natureza, parte do corpo, agente e AAT valem só para acidentes (near miss some da conta quando um deles está ativo).</div></details>`:''}
     <div class="grow"></div>
   </div>`;
 }
 function bindFilters(rerender){
-  const a=$('#fAno'), u=$('#fUni'), c=$('#fCls'), vn=$('#fVin');
-  if(vn) vn.onchange=()=>{S.f.vinc=vn.value; rerender();};
-  if(a) a.onchange=()=>{S.f.ano=a.value; rerender();};
-  if(u) u.onchange=()=>{S.f.unidade=u.value; rerender();};
-  if(c) c.onchange=()=>{S.f.classif=c.value; rerender();};
+  const F=S.f, set=(id,fn)=>{ const e=$('#'+id); if(e) e.onchange=()=>{ fn(e.value); rerender(); }; };
+  set('fAno',v=>F.ano=v); set('fUni',v=>F.unidade=v); set('fCls',v=>F.classif=v); set('fVin',v=>F.vinc=v); set('fEst',v=>F.est=v);
+  const A=S.fa; [['aMesDe','mesDe'],['aMesAte','mesAte'],['aUni','uni'],['aAf','af'],['aRecl','recl'],['aTurno','turno'],['aArea','area'],['aLocal','local'],['aTipo','tipo'],['aNat','nat'],['aParte','parte'],['aAgente','agente']].forEach(([id,k])=>set(id,v=>A[k]=v));
+  const at=$('#aAat'); if(at) at.onchange=()=>{ A.aat=at.value.trim(); rerender(); };
+  const d=document.querySelector('details.adv'); if(d) d.ontoggle=()=>{ S.advOpen=d.open; };
+  const b=(id,fn)=>{ const e=$('#'+id); if(e) e.onclick=()=>{ fn(); rerender(); }; };
+  b('vCorp',()=>{ F.est='rep'; F.classif='sem-trajeto'; F.vinc='sem-terc'; });
+  b('vReal',()=>{ F.est='todos'; F.classif='sem-trajeto'; F.vinc=''; });
+  b('vLimpa',()=>{ F.est='rep'; F.classif='sem-trajeto'; F.vinc=''; S.fa=FA0(); });
 }
 
 /* =====================================================================
@@ -573,62 +655,70 @@ function bindFilters(rerender){
    ===================================================================== */
 function viewGeral(){
   if(!S.f.ano){ const y=anos(); S.f.ano = y.includes(new Date().getFullYear()) ? String(new Date().getFullYear()) : (y[0]?String(y[0]):''); }
-  const ano=S.f.ano;
-  const rows = filtra(S.acid,{ano,classif:S.f.classif,vinc:S.f.vinc});
-  const I = indic(rows, hhtDe({ano}));
-  const unis = S.unidades.filter(u=>u.ativa!==false && (seeAll()||meu(u.id)));
-  const porU = unis.map(u=>{ const r=rows.filter(a=>a.unidade_id===u.id); return {u, r, i:indic(r,hhtDe({ano,unidade:u.id})), dsa:diasSemAcidente(u.id)}; });
-  const dsaG = diasSemAcidente(null);
-  const ocAno = S.oc.filter(o=>(!ano||o.ano===+ano)&&passaVinc(o,S.f.vinc)&&(seeAll()||meu(o.unidade_id)));
-  const nmU = id => ocAno.filter(o=>o.unidade_id===id&&o.tipo==='Near Miss').length;
-  const nmT = ocAno.filter(o=>o.tipo==='Near Miss').length;
+  const ano=S.f.ano, F=S.f, A=S.fa;
+  S.kset={};
   const visU = a => seeAll() || meu(a.unidade_id);
-  const doAno = S.acid.filter(a=>(!ano||a.ano===+ano)&&visU(a)&&unis.some(u=>u.id===a.unidade_id)&&passaVinc(a,S.f.vinc));
-  const doAnoTodos = S.acid.filter(a=>(!ano||a.ano===+ano)&&visU(a)&&unis.some(u=>u.id===a.unidade_id));
-  const ocTodos = S.oc.filter(o=>(!ano||o.ano===+ano)&&(seeAll()||meu(o.unidade_id)));
-  const tmpA = doAnoTodos.filter(a=>ehTemp(a)&&!ehTraj(a)), tmpN = ocTodos.filter(o=>ehTemp(o)&&o.tipo==='Near Miss');
-  const nrA = doAno.filter(naoRep), nrO = ocAno.filter(ocNaoRep);
-  const tpU = id => tmpA.filter(a=>a.unidade_id===id).length, nrU = id => nrA.filter(a=>a.unidade_id===id).length+nrO.filter(o=>o.unidade_id===id).length;
-  const traj = doAno.filter(ehTraj), trajCom = traj.filter(a=>a.afastamento==='Com afastamento').length;
-  const recl = doAno.filter(a=>a.reclassificado);
-  const reclNM = ocAno.filter(ocVeioDeAcid);
-  const trU = id => traj.filter(a=>a.unidade_id===id).length, rcU = id => recl.filter(a=>a.unidade_id===id).length + reclNM.filter(o=>o.unidade_id===id).length;
-  const semTraj = S.f.classif==='sem-trajeto';
-  $('#content').innerHTML = filtersHTML() + `
+  const unis = S.unidades.filter(u=>u.ativa!==false && (seeAll()||meu(u.id)) && (!A.uni||u.id===+A.uni));
+  const naUni = r => unis.some(u=>u.id===r.unidade_id);
+  // acidentes: base = período + unidade + filtros avançados (sem classificação/estatística/vínculo)
+  const base = S.acid.filter(a=>(!ano||a.ano===+ano)&&visU(a)&&naUni(a)&&advAcid(a));
+  const rows = base.filter(a=>passaClassif(a,F.classif)&&passaVinc(a,F.vinc)&&passaEst(a,F.est));
+  const I = indic(rows, hhtDe({ano}).filter(h=>naUni(h)&&passaMesH(h)));
+  const porU = unis.map(u=>{ const r=rows.filter(a=>a.unidade_id===u.id); return {u, r, i:indic(r,hhtDe({ano,unidade:u.id}).filter(passaMesH)), dsa:diasSemAcidente(u.id)}; });
+  const dsaG = diasSemAcidente(null);
+  // ocorrências
+  const ocBase = S.oc.filter(o=>(!ano||o.ano===+ano)&&(seeAll()||meu(o.unidade_id))&&naUni(o)&&advOc(o));
+  const ocAno = ocBase.filter(o=>passaVinc(o,F.vinc)&&passaEstOc(o,F.est));
+  const nm = ocAno.filter(o=>o.tipo==='Near Miss');
+  // cards à parte
+  const traj = base.filter(a=>ehTraj(a)&&passaVinc(a,F.vinc)&&passaEst(a,F.est)), trajCom = traj.filter(a=>a.afastamento==='Com afastamento');
+  const recl = base.filter(a=>a.reclassificado&&passaVinc(a,F.vinc)&&passaEst(a,F.est)), reclNM = ocAno.filter(ocVeioDeAcid);
+  const tmpA = base.filter(a=>ehTemp(a)&&!ehTraj(a)&&passaEst(a,F.est)), tmpN = ocBase.filter(o=>ehTemp(o)&&o.tipo==='Near Miss'&&passaEstOc(o,F.est));
+  const nrA = base.filter(a=>naoRep(a)&&passaVinc(a,F.vinc)), nrO = ocBase.filter(o=>ocNaoRep(o)&&passaVinc(o,F.vinc));
+  const com = rows.filter(a=>a.afastamento==='Com afastamento'), sem = rows.filter(a=>a.afastamento==='Sem afastamento');
+  const by = (arr,id) => arr.filter(x=>x.unidade_id===id);
+  const K = (key,acid,oc,titulo) => kset(key,acid,oc,titulo);
+  const per = ano?(A.mesDe||A.mesAte?`${MESES[(+A.mesDe||1)-1]}–${MESES[(+A.mesAte||12)-1]}/${ano}`:ano):'todos os anos';
+  $('#content').innerHTML = filtersHTML({avancado:true}) + `
     ${isAdmin()&&!S.demo&&(()=>{const u=ultimoBackup(); return !u||Date.now()-new Date(u)>7*864e5;})()?'<div class="note warn"><b>Backup:</b> faz mais de 7 dias (ou nunca) que o backup foi baixado neste computador. <a href="#admin">Fazer backup agora</a></div>':''}
-    ${!seeAll()?'<div class="note">Você está vendo apenas a sua unidade. O comparativo completo aparece para administradores e gestores.</div>':''}
+    ${!seeAll()?'<div class="note">Você está vendo apenas a(s) sua(s) unidade(s). O comparativo completo aparece para administradores e gestores.</div>':''}
+    <div class="note" style="margin-bottom:12px">Passe o mouse sobre um número para ver quais registros ele conta; clique para abrir a lista com a AAT de cada um.</div>
     <div class="kpis">
-      <div class="kpi hero"><div class="l">Acidentes ${ano?'em '+ano:'(todos os anos)'}</div><div class="v">${fmt(I.total)}</div><div class="h">${semTraj?'sem trajeto · ':''}${unis.length} unidade(s)</div></div>
-      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.total?fmt(I.com*100/I.total,0)+'% do total':''}</div></div>
-      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
-      <div class="kpi"><div class="l">Dias perdidos</div><div class="v">${fmt(I.dias)}</div><div class="h">soma no período</div></div>
-      <div class="kpi"><div class="l">Acidentes de trajeto</div><div class="v">${fmt(traj.length)}</div><div class="h">${trajCom} com afastamento · fora do total</div></div>
-      <div class="kpi"><div class="l">Reclassificados</div><div class="v">${fmt(recl.length+reclNM.length)}</div><div class="h">${recl.length} entre acidentes · ${reclNM.length} viraram near miss</div></div>
-      <div class="kpi"><div class="l">Near miss</div><div class="v">${fmt(nmT)}</div><div class="h">${I.total?fmt(nmT/I.total,1)+' por acidente · ':''}${ocAno.filter(o=>o.tipo!=='Near Miss').length} incidente(s) · ${ocAno.filter(o=>o.status_acao!=='Concluída').length} ação(ões) aberta(s)</div></div>
-      <div class="kpi"><div class="l">Temporários</div><div class="v">${fmt(tmpA.length)}</div><div class="h">acidente(s) · ${tmpN.length} near miss${S.f.vinc==='sem-temp'?' · fora do total (filtro)':''}</div></div>
-      <div class="kpi"><div class="l">Não reportados</div><div class="v">${fmt(nrA.length+nrO.length)}</div><div class="h">${nrA.length} acid. · ${nrO.length} ocorr. · fora da estatística</div></div>
+      <div class="kpi hero clk" ${K('tot',rows,[],'Acidentes — '+per)}><div class="l">Acidentes · ${per}</div><div class="v">${fmt(I.total)}</div><div class="h">${resumoFiltro()} · ${unis.length} unidade(s)</div></div>
+      <div class="kpi clk" ${K('com',com,[],'Com afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.total?fmt(I.com*100/I.total,0)+'% do total':''}</div></div>
+      <div class="kpi clk" ${K('sem',sem,[],'Sem afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
+      <div class="kpi clk" ${K('dias',com.filter(a=>+a.dias_perdidos>0),[],'Acidentes com dias perdidos — '+per)}><div class="l">Dias perdidos</div><div class="v">${fmt(I.dias)}</div><div class="h">soma no período</div></div>
+      <div class="kpi clk" ${K('traj',traj,[],'Acidentes de trajeto — '+per)}><div class="l">Acidentes de trajeto</div><div class="v">${fmt(traj.length)}</div><div class="h">${trajCom.length} com afastamento · fora do total</div></div>
+      <div class="kpi clk" ${K('recl',recl,reclNM,'Reclassificados — '+per)}><div class="l">Reclassificados</div><div class="v">${fmt(recl.length+reclNM.length)}</div><div class="h">${recl.length} entre acidentes · ${reclNM.length} viraram near miss</div></div>
+      <div class="kpi clk" ${K('nm',[],nm,'Near miss — '+per)}><div class="l">Near miss</div><div class="v">${fmt(nm.length)}</div><div class="h">${I.total?fmt(nm.length/I.total,1)+' por acidente · ':''}${ocAno.filter(o=>o.tipo!=='Near Miss').length} incidente(s) · ${ocAno.filter(o=>o.status_acao!=='Concluída').length} ação(ões) aberta(s)</div></div>
+      <div class="kpi clk" ${K('tmp',tmpA,tmpN,'Temporários — '+per)}><div class="l">Temporários</div><div class="v">${fmt(tmpA.length)}</div><div class="h">acidente(s) · ${tmpN.length} near miss${F.vinc==='sem-temp'?' · fora do total (filtro)':''}</div></div>
+      <div class="kpi clk" ${K('nrep',nrA,nrO,'Não reportados — '+per)}><div class="l">Não reportados</div><div class="v">${fmt(nrA.length+nrO.length)}</div><div class="h">${nrA.length} acid. · ${nrO.length} ocorr. · ${F.est==='rep'?'fora do total':F.est==='todos'?'incluídos no total':'só eles no total'}</div></div>
       <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}</div><div class="h">${I.H?'HHT '+fmt(I.H):'cadastre o HHT'}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
     </div>
     <div class="grid">
-      <div class="card c7"><h3>Acidentes por unidade</h3><div class="cs">${ano||'Todos os anos'} · com e sem afastamento</div>${legendAfast(I.ni>0)}<div class="chart tall"><canvas id="cU"></canvas></div></div>
+      <div class="card c7"><h3>Acidentes por unidade</h3><div class="cs">${per} · com e sem afastamento</div>${legendAfast(I.ni>0)}<div class="chart tall"><canvas id="cU"></canvas></div></div>
       <div class="card c5"><h3>Taxa de Frequência por unidade</h3><div class="cs">Acidentes com afastamento por milhão de horas trabalhadas</div><div class="chart tall"><canvas id="cTF"></canvas></div></div>
-      <div class="card c12"><h3>Comparativo entre unidades</h3><div class="cs">Ordenado por Taxa de Frequência · dias sem acidente consideram acidentes típicos com afastamento</div>
+      <div class="card c12"><h3>Comparativo entre unidades</h3><div class="cs">Ordenado por Taxa de Frequência · clique em um número para ver os registros</div>
         <div class="tbl-wrap"><table><thead><tr><th>Unidade</th><th class="n">Acidentes</th><th class="n">Com afast.</th><th class="n">Sem afast.</th><th class="n">Dias perdidos</th><th class="n">Trajeto</th><th class="n">Reclassif.</th><th class="n">HHT</th><th class="n">TF</th><th class="n">TG</th><th class="n">Near miss</th><th class="n">Temporários</th><th class="n">Não report.</th><th class="n">Dias sem acidente c/ afast.</th></tr></thead>
-        <tbody>${porU.slice().sort((a,b)=>(b.i.tf??-1)-(a.i.tf??-1)||b.i.total-a.i.total).map(p=>`<tr>
-          <td><a href="#unidade" data-u="${p.u.id}">${esc(p.u.nome)}</a></td><td class="n">${p.i.total}</td><td class="n">${p.i.com}</td><td class="n">${p.i.sem}</td><td class="n">${fmt(p.i.dias)}</td><td class="n">${trU(p.u.id)}</td><td class="n">${rcU(p.u.id)}</td>
-          <td class="n">${p.i.H?fmt(p.i.H):'<span class="pill warn">sem HHT</span>'}</td><td class="n">${fmt(p.i.tf,2)}${semaforo(p.i.tf,ano?metaDe(p.u.id,ano)?.meta_tf:null)}</td><td class="n">${fmt(p.i.tg,0)}</td><td class="n">${nmU(p.u.id)}</td><td class="n">${tpU(p.u.id)}</td><td class="n">${nrU(p.u.id)}</td>
-          <td class="n">${p.dsa?`<span class="${p.dsa.dias>=90?'days-ok':p.dsa.dias<30?'days-bad':''}">${fmt(p.dsa.dias)}</span>`:'—'}</td></tr>`).join('')}
-        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${traj.length}</td><td class="n">${recl.length+reclNM.length}</td><td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td><td class="n">${nmT}</td><td class="n">${tmpA.length}</td><td class="n">${nrA.length+nrO.length}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
-      <div class="card c6"><h3>Near miss por unidade</h3><div class="cs">${ano||'Todos os anos'} · Incident Report 24h</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMU"></canvas></div></div>
-      <div class="card c6"><h3>Near miss mês a mês</h3><div class="cs">${ano||'Selecione um ano'} · todas as unidades</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMM"></canvas></div></div>
-      <div class="card c5"><h3>Near miss e incidentes por nível</h3><div class="cs">Escala 0 a 4 do Incident Report · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cNMN"></canvas></div></div>
-      <div class="card c7"><h3>Locais com mais near miss</h3><div class="cs">Todas as unidades · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cNML"></canvas></div></div>
-      <div class="card c12"><h3>Evolução anual por unidade</h3><div class="cs">Total de acidentes por ano (todos os anos, independente do filtro de ano)</div><div id="lgY" class="legend"></div><div class="chart"><canvas id="cY"></canvas></div></div>
-      <div class="card c6"><h3>Natureza da lesão</h3><div class="cs">Todas as unidades · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cNat"></canvas></div></div>
-      <div class="card c6"><h3>Parte do corpo atingida</h3><div class="cs">Todas as unidades · ${ano||'todos os anos'}</div><div class="chart"><canvas id="cParte"></canvas></div></div>
+        <tbody>${porU.slice().sort((a,b)=>(b.i.tf??-1)-(a.i.tf??-1)||b.i.total-a.i.total).map(p=>{ const id=p.u.id, n=esc(p.u.nome);
+          const c=(key,acid,oc,t,v)=>v?`<a class="kl" ${K(key+id,acid,oc,t+' — '+p.u.nome)}>${v}</a>`:'0';
+          return `<tr><td><a href="#unidade" data-u="${id}">${n}</a></td>
+          <td class="n">${c('t',p.r,[],'Acidentes',p.i.total)}</td><td class="n">${c('c',by(com,id),[],'Com afastamento',p.i.com)}</td><td class="n">${c('s',by(sem,id),[],'Sem afastamento',p.i.sem)}</td><td class="n">${fmt(p.i.dias)}</td>
+          <td class="n">${c('tr',by(traj,id),[],'Trajeto',by(traj,id).length)}</td><td class="n">${c('rc',by(recl,id),by(reclNM,id),'Reclassificados',by(recl,id).length+by(reclNM,id).length)}</td>
+          <td class="n">${p.i.H?fmt(p.i.H):'<span class="pill warn">sem HHT</span>'}</td><td class="n">${fmt(p.i.tf,2)}${semaforo(p.i.tf,ano?metaDe(id,ano)?.meta_tf:null)}</td><td class="n">${fmt(p.i.tg,0)}</td>
+          <td class="n">${c('nm',[],by(nm,id),'Near miss',by(nm,id).length)}</td><td class="n">${c('tp',by(tmpA,id),by(tmpN,id),'Temporários',by(tmpA,id).length)}</td><td class="n">${c('nr',by(nrA,id),by(nrO,id),'Não reportados',by(nrA,id).length+by(nrO,id).length)}</td>
+          <td class="n">${p.dsa?`<span class="${p.dsa.dias>=90?'days-ok':p.dsa.dias<30?'days-bad':''}">${fmt(p.dsa.dias)}</span>`:'—'}</td></tr>`; }).join('')}
+        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${traj.length}</td><td class="n">${recl.length+reclNM.length}</td><td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td><td class="n">${nm.length}</td><td class="n">${tmpA.length}</td><td class="n">${nrA.length+nrO.length}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
+      <div class="card c6"><h3>Near miss por unidade</h3><div class="cs">${per} · Incident Report 24h</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMU"></canvas></div></div>
+      <div class="card c6"><h3>Near miss mês a mês</h3><div class="cs">${ano||'Selecione um ano'} · unidades do filtro</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMM"></canvas></div></div>
+      <div class="card c5"><h3>Near miss e incidentes por nível</h3><div class="cs">Escala 0 a 4 do Incident Report · ${per}</div><div class="chart"><canvas id="cNMN"></canvas></div></div>
+      <div class="card c7"><h3>Locais com mais near miss</h3><div class="cs">${per}</div><div class="chart"><canvas id="cNML"></canvas></div></div>
+      <div class="card c12"><h3>Evolução anual por unidade</h3><div class="cs">Total de acidentes por ano com os mesmos filtros (todos os anos)</div><div id="lgY" class="legend"></div><div class="chart"><canvas id="cY"></canvas></div></div>
+      <div class="card c6"><h3>Natureza da lesão</h3><div class="cs">${per}</div><div class="chart"><canvas id="cNat"></canvas></div></div>
+      <div class="card c6"><h3>Parte do corpo atingida</h3><div class="cs">${per}</div><div class="chart"><canvas id="cParte"></canvas></div></div>
     </div>`;
-  bindFilters(viewGeral);
+  bindFilters(viewGeral); bindKset();
   document.querySelectorAll('[data-u]').forEach(a=>a.onclick=()=>{S.f.unidade=a.dataset.u;});
   stackAfast('cU', porU.map(p=>p.u.nome), porU.map(p=>p.r), {horizontal:true});
   $('#cU').parentElement.style.height=Math.max(220,porU.length*44+40)+'px';
@@ -636,13 +726,14 @@ function viewGeral(){
   if(tfU.length) chart('cTF',{type:'bar',data:{labels:tfU.map(p=>p.u.nome),datasets:[barDs('TF',tfU.map(p=>+p.i.tf.toFixed(2)),COR.s[0],{maxBarThickness:22})]},
     options:{indexAxis:'y',plugins:{tooltip:{callbacks:{label:c=>' TF '+fmt(c.raw,2)+'  ·  TG '+fmt(tfU[c.dataIndex].i.tg,0)}}},scales:{x:{grid:GRID,border:{display:false}},y:{grid:{display:false},border:{display:false}}}}});
   else $('#cTF').parentElement.innerHTML='<div class="empty">Cadastre o HHT das unidades (menu <a href="#hht">HHT mensal</a>) para calcular a TF e a TG.</div>';
-  // anual
+  // anual (mesmos filtros, todos os anos)
+  const allY = S.acid.filter(a=>visU(a)&&naUni(a)&&advAcid(a)&&passaClassif(a,F.classif)&&passaVinc(a,F.vinc)&&passaEst(a,F.est));
   const ys0 = S.acid.map(a=>a.ano); const ys = ys0.length? Array.from({length:Math.max(...ys0)-Math.min(...ys0)+1},(_,i)=>Math.min(...ys0)+i):[];
   const uComDado = unis.filter(u=>S.acid.some(a=>a.unidade_id===u.id));
   if(ys.length){
     const multi = uComDado.length>1;
     const ds = (multi?uComDado:[{id:null,nome:'Total'}]).slice(0,8).map((u,i)=>({label:u.nome,
-      data:(()=>{ const first=Math.min(...S.acid.filter(a=>!u.id||a.unidade_id===u.id).map(a=>a.ano)); return ys.map(y=> y<first?null:filtra(S.acid,{ano:y,classif:S.f.classif,vinc:S.f.vinc}).filter(a=>!u.id||a.unidade_id===u.id).length); })(),
+      data:(()=>{ const first=Math.min(...S.acid.filter(a=>(!u.id||a.unidade_id===u.id)&&naUni(a)).map(a=>a.ano)); return ys.map(y=> y<first?null:allY.filter(a=>a.ano===y&&(!u.id||a.unidade_id===u.id)).length); })(),
       borderColor:COR.s[i],backgroundColor:COR.s[i],borderWidth:2,pointRadius:3,pointHoverRadius:5,tension:0,spanGaps:false}));
     $('#lgY').innerHTML = multi? ds.map(d=>`<span><i style="background:${d.borderColor}"></i>${esc(d.label)}</span>`).join(''):'';
     chart('cY',{type:'line',data:{labels:ys,datasets:ds},options:{interaction:{mode:'index',intersect:false},scales:{y:{beginAtZero:true,grid:GRID,border:{display:false},ticks:{precision:0}},x:{grid:{display:false}}}}});
@@ -651,10 +742,10 @@ function viewGeral(){
   hbar('cParte', topN(countBy(rows,'parte_corpo'),8));
   if(S.ocErro){ ['cNMU','cNMM','cNMN','cNML'].forEach(id=>$('#'+id).parentElement.innerHTML='<div class="empty">Rode o 05_ocorrencias.sql para ativar o near miss.</div>'); return; }
   nmStack('cNMU', unis.map(u=>u.nome), unis.map(u=>ocAno.filter(o=>o.unidade_id===u.id)), true);
-  $('#cNMU').parentElement.style.height=Math.max(220,unis.length*40+40)+'px';
+  if($('#cNMU')) $('#cNMU').parentElement.style.height=Math.max(220,unis.length*40+40)+'px';
   if(ano) nmStack('cNMM', MESES, MESES.map((m,i)=>ocAno.filter(o=>o.mes===i+1))); else $('#cNMM').parentElement.innerHTML='<div class="empty">Escolha um ano no filtro.</div>';
   nivelChart('cNMN', ocAno);
-  hbar('cNML', topN(countBy(ocAno.filter(o=>o.tipo==='Near Miss'),'local_ocorrencia'),8), COR.sem, 'Near miss');
+  hbar('cNML', topN(countBy(nm,'local_ocorrencia'),8), COR.sem, 'Near miss');
 }
 function nivelChart(id, oc){
   const el=document.getElementById(id); if(!el) return;
@@ -678,29 +769,31 @@ function viewUnidade(){
   if(!S.f.unidade || !S.unidades.some(u=>u.id===+S.f.unidade)) S.f.unidade = String((S.unidades.find(u=>S.acid.some(a=>a.unidade_id===u.id))||S.unidades[0]||{}).id||'');
   if(!S.f.ano){ const y=anos(); S.f.ano = y[0]?String(y[0]):''; }
   const uid=+S.f.unidade, ano=S.f.ano;
-  const todos = filtra(S.acid,{unidade:uid,classif:S.f.classif,vinc:S.f.vinc});
+  S.kset={}; const E=S.f.est;
+  const todos = filtra(S.acid,{unidade:uid,classif:S.f.classif,vinc:S.f.vinc,est:E});
   const rows = filtra(todos,{ano});
   const I = indic(rows, hhtDe({ano,unidade:uid}));
   const dsa = diasSemAcidente(uid);
   const doAnoU = S.acid.filter(a=>a.unidade_id===uid&&(!ano||a.ano===+ano));
-  const trajU = doAnoU.filter(a=>ehTraj(a)&&passaVinc(a,S.f.vinc)), reclU = doAnoU.filter(a=>a.reclassificado&&passaVinc(a,S.f.vinc));
-  const ocU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&passaVinc(o,S.f.vinc));
+  const trajU = doAnoU.filter(a=>ehTraj(a)&&passaVinc(a,S.f.vinc)&&passaEst(a,E)), reclU = doAnoU.filter(a=>a.reclassificado&&passaVinc(a,S.f.vinc)&&passaEst(a,E));
+  const ocU0 = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&passaVinc(o,S.f.vinc)), ocU = ocU0.filter(o=>passaEstOc(o,E));
   const nmUn = ocU.filter(o=>o.tipo==='Near Miss').length;
-  const tmpU = doAnoU.filter(a=>ehTemp(a)&&!ehTraj(a)), tmpNU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&ehTemp(o)&&o.tipo==='Near Miss');
-  const nrAU = doAnoU.filter(a=>naoRep(a)&&passaVinc(a,S.f.vinc)), nrOU = ocU.filter(ocNaoRep);
+  const tmpU = doAnoU.filter(a=>ehTemp(a)&&!ehTraj(a)&&passaEst(a,E)), tmpNU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&ehTemp(o)&&o.tipo==='Near Miss'&&passaEstOc(o,E));
+  const nrAU = doAnoU.filter(a=>naoRep(a)&&passaVinc(a,S.f.vinc)), nrOU = ocU0.filter(ocNaoRep);
+  const K=(k,a,o,t)=>kset(k,a,o,t+' — '+uNome(uid)+(ano?' · '+ano:'')), comU=rows.filter(a=>a.afastamento==='Com afastamento'), semU=rows.filter(a=>a.afastamento==='Sem afastamento');
   const ultimo = S.acid.filter(a=>a.unidade_id===uid).sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+''))[0];
   const ys = todos.length? Array.from({length:Math.max(...todos.map(a=>a.ano))-Math.min(...todos.map(a=>a.ano))+1},(_,i)=>Math.min(...todos.map(a=>a.ano))+i):[];
   $('#content').innerHTML = filtersHTML({unidade:true}) + `
     <div class="kpis">
       <div class="kpi hero"><div class="l">Dias sem acidente com afastamento</div><div class="v">${dsa?fmt(dsa.dias):'—'}</div><div class="h">${dsa?'último em '+fdate(dsa.last):'sem data registrada'}</div></div>
-      <div class="kpi"><div class="l">Acidentes ${ano||''}${S.f.classif==='sem-trajeto'?' (sem trajeto)':''}</div><div class="v">${fmt(I.total)}${semaforo(I.total,ano?metaDe(uid,ano)?.meta_acid_total:null)}</div><div class="h">${ultimo?'último: '+(ultimo.data_acidente?fdate(ultimo.data_acidente):ultimo.ano):''}</div></div>
-      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}${semaforo(I.com,ano?metaDe(uid,ano)?.meta_acid_com:null)}</div><div class="h">${fmt(I.dias)} dias perdidos${ano&&metaDe(uid,ano)?.meta_acid_com!=null?` · meta ${metaDe(uid,ano).meta_acid_com}`:''}</div></div>
-      <div class="kpi"><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
-      <div class="kpi"><div class="l">Acidentes de trajeto</div><div class="v">${fmt(trajU.length)}</div><div class="h">${trajU.filter(a=>a.afastamento==='Com afastamento').length} com afastamento · fora do total</div></div>
-      <div class="kpi"><div class="l">Reclassificados</div><div class="v">${fmt(reclU.length+ocU.filter(ocVeioDeAcid).length)}</div><div class="h">${reclU.length} entre acidentes · ${ocU.filter(ocVeioDeAcid).length} viraram near miss</div></div>
-      <div class="kpi"><div class="l">Near miss</div><div class="v">${fmt(nmUn)}</div><div class="h">${I.total?fmt(nmUn/I.total,1)+' por acidente':'quase acidentes reportados'}</div></div>
-      <div class="kpi"><div class="l">Temporários</div><div class="v">${fmt(tmpU.length)}</div><div class="h">acidente(s) · ${tmpNU.length} near miss</div></div>
-      <div class="kpi"><div class="l">Não reportados</div><div class="v">${fmt(nrAU.length+nrOU.length)}</div><div class="h">${nrAU.length} acid. · ${nrOU.length} ocorr. · fora da estatística</div></div>
+      <div class="kpi clk" ${K('tot',rows,[],'Acidentes')}><div class="l">Acidentes ${ano||''} · ${resumoFiltro()}</div><div class="v">${fmt(I.total)}${semaforo(I.total,ano?metaDe(uid,ano)?.meta_acid_total:null)}</div><div class="h">${ultimo?'último: '+(ultimo.data_acidente?fdate(ultimo.data_acidente):ultimo.ano):''}</div></div>
+      <div class="kpi clk" ${K('com',comU,[],'Com afastamento')}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}${semaforo(I.com,ano?metaDe(uid,ano)?.meta_acid_com:null)}</div><div class="h">${fmt(I.dias)} dias perdidos${ano&&metaDe(uid,ano)?.meta_acid_com!=null?` · meta ${metaDe(uid,ano).meta_acid_com}`:''}</div></div>
+      <div class="kpi clk" ${K('sem',semU,[],'Sem afastamento')}><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
+      <div class="kpi clk" ${K('traj',trajU,[],'Acidentes de trajeto')}><div class="l">Acidentes de trajeto</div><div class="v">${fmt(trajU.length)}</div><div class="h">${trajU.filter(a=>a.afastamento==='Com afastamento').length} com afastamento · fora do total</div></div>
+      <div class="kpi clk" ${K('recl',reclU,ocU.filter(ocVeioDeAcid),'Reclassificados')}><div class="l">Reclassificados</div><div class="v">${fmt(reclU.length+ocU.filter(ocVeioDeAcid).length)}</div><div class="h">${reclU.length} entre acidentes · ${ocU.filter(ocVeioDeAcid).length} viraram near miss</div></div>
+      <div class="kpi clk" ${K('nm',[],ocU.filter(o=>o.tipo==='Near Miss'),'Near miss')}><div class="l">Near miss</div><div class="v">${fmt(nmUn)}</div><div class="h">${I.total?fmt(nmUn/I.total,1)+' por acidente':'quase acidentes reportados'}</div></div>
+      <div class="kpi clk" ${K('tmp',tmpU,tmpNU,'Temporários')}><div class="l">Temporários</div><div class="v">${fmt(tmpU.length)}</div><div class="h">acidente(s) · ${tmpNU.length} near miss</div></div>
+      <div class="kpi clk" ${K('nrep',nrAU,nrOU,'Não reportados')}><div class="l">Não reportados</div><div class="v">${fmt(nrAU.length+nrOU.length)}</div><div class="h">${nrAU.length} acid. · ${nrOU.length} ocorr. · ${E==='rep'?'fora do total':E==='todos'?'incluídos no total':'só eles no total'}</div></div>
       <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}${semaforo(I.tf,ano?metaDe(uid,ano)?.meta_tf:null)}</div><div class="h">${I.H?`HHT de ${I.meses} mês(es)`:'sem HHT no período'}${ano&&metaDe(uid,ano)?.meta_tf!=null?` · meta ${fmt(metaDe(uid,ano).meta_tf,2)}`:''}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
     </div>
@@ -719,7 +812,7 @@ function viewUnidade(){
         <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;align-items:start"><div class="chart" style="height:240px"><canvas id="cNMN"></canvas></div><div>${tabelaOc(ocU.slice().sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)).slice(0,30))}</div></div></div>
       <div class="card c12"><h3>Registros ${ano||''}</h3><div class="cs">${rows.length} acidente(s) · <a href="#registros">ver todos e exportar</a></div>${tabelaAcid(rows.slice(0,50),false)}</div>
     </div>`;
-  bindFilters(viewUnidade);
+  bindFilters(viewUnidade); bindKset();
   stackAfast('cAno', ys, ys.map(y=>todos.filter(a=>a.ano===y)));
   if(ano){ const comData=rows.filter(a=>a.mes); if(comData.length) stackAfast('cMes', MESES, MESES.map((m,i)=>comData.filter(a=>a.mes===i+1)));
            else $('#cMes').parentElement.innerHTML='<div class="empty">Registros deste ano não têm data (histórico só com ano).</div>'; }
@@ -746,8 +839,8 @@ function pillAf(a){ return a==='Com afastamento'?'<span class="pill com">Com afa
 function tabelaAcid(rows, acoes=true){
   if(!rows.length) return '<div class="empty">Nenhum registro.</div>';
   return `<div class="tbl-wrap" style="max-height:560px"><table><thead><tr>
-    <th>Data</th><th>Unidade</th><th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Agente</th><th>Área</th><th>Turno</th>${acoes?'<th></th>':''}</tr></thead><tbody>
-    ${rows.map(a=>`<tr><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${a.reclassificado?` <span class="pill warn" title="Antes: ${esc(a.reclass_de||'')}">Reclassificado</span>`:''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}</td>
+    <th>AAT</th><th>Data</th><th>Unidade</th><th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Agente</th><th>Área</th><th>Turno</th>${acoes?'<th></th>':''}</tr></thead><tbody>
+    ${rows.map(a=>`<tr><td><b>${esc(a.aat||'—')}</b></td><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${a.reclassificado?` <span class="pill warn" title="Antes: ${esc(a.reclass_de||'')}">Reclassificado</span>`:''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}</td>
       <td class="n">${a.dias_perdidos??'—'}</td><td>${esc(a.natureza_lesao||'—')}</td><td title="${esc(a.parte_corpo_detalhe||'')}">${esc(a.parte_corpo||'—')}</td><td>${esc(a.agente_causador||'—')}</td>
       <td>${esc(a.area_colaborador||'—')}</td><td>${esc(a.turno||'—')}</td>
       ${acoes?`<td>${(isAdmin()||(S.perfil.papel==='unidade'&&meu(a.unidade_id)))?`<a class="btn sm" href="#novo/${a.id}">Editar</a>`:`<a class="btn sm" href="#novo/${a.id}">Ver</a>`}</td>`:''}</tr>`).join('')}
@@ -769,7 +862,7 @@ function viewRegistros(aba){
   const draw=()=>{
     const q=st.q.trim().toLowerCase();
     const rows = S.acid.filter(a=>(!st.ano||a.ano===+st.ano)&&(!st.uni||a.unidade_id===+st.uni)&&(!st.af||(st.af==='__traj'?ehTraj(a):st.af==='__recl'?a.reclassificado:st.af==='__temp'?ehTemp(a):st.af==='__nrep'?naoRep(a):a.afastamento===st.af))&&
-      (!q||[a.agente_causador,a.area_colaborador,a.local_acidente,a.natureza_lesao,a.tipo_acidente,a.parte_corpo,a.parte_corpo_detalhe,a.descricao,a.ocupacao,a.descricao_original].join(' ').toLowerCase().includes(q)))
+      (!q||[a.aat,a.agente_causador,a.area_colaborador,a.local_acidente,a.natureza_lesao,a.tipo_acidente,a.parte_corpo,a.parte_corpo_detalhe,a.descricao,a.ocupacao,a.descricao_original].join(' ').toLowerCase().includes(q)))
       .sort((a,b)=>(b.data_acidente||b.ano+'-00').localeCompare(a.data_acidente||a.ano+'-00')||b.id-a.id);
     S.regRows=rows;
     $('#rTbl').innerHTML = `<div class="cs" style="margin-bottom:8px">${rows.length} registro(s)</div>`+tabelaAcid(rows);
@@ -805,7 +898,7 @@ function viewRegOc(){
   draw();
 }
 function exportar(rows){
-  const cols=[['Unidade',a=>uNome(a.unidade_id)],['Data',a=>a.data_acidente?fdate(a.data_acidente):''],['Ano',a=>a.ano],['Mês',a=>a.mes||''],['Hora',a=>a.hora||''],
+  const cols=[['AAT',a=>a.aat||''],['Unidade',a=>uNome(a.unidade_id)],['Data',a=>a.data_acidente?fdate(a.data_acidente):''],['Ano',a=>a.ano],['Mês',a=>a.mes||''],['Hora',a=>a.hora||''],
     ['Classificação','classificacao'],['Afastamento','afastamento'],['Dias perdidos','dias_perdidos'],['Dias debitados','dias_debitados'],['CAT emitida',a=>a.cat_emitida==null?'':a.cat_emitida?'Sim':'Não'],['Entra na estatística',a=>naoRep(a)?'Não':'Sim'],
     ['Tipo de acidente','tipo_acidente'],['Natureza da lesão','natureza_lesao'],['Parte do corpo','parte_corpo'],['Detalhe parte do corpo','parte_corpo_detalhe'],['Lado','lado'],
     ['Agente causador','agente_causador'],['Local do acidente','local_acidente'],['Área do colaborador','area_colaborador'],['Ocupação','ocupacao'],['Turno','turno'],
@@ -840,7 +933,7 @@ function viewForm(id){
   if(!a && !canEdit()){ location.hash='#geral'; return; }
   const v = a || { classificacao:'Típico', unidade_id: S.perfil.unidades[0]||null, dias_debitados:0 };
   $('#pgTitle').textContent = a ? (ro?'Registro de acidente':'Editar registro') : 'Registrar acidente';
-  $('#pgSub').textContent = a ? `${uNome(a.unidade_id)} · ${a.data_acidente?fdate(a.data_acidente):a.ano}` : 'Preencha conforme o formulário de investigação';
+  $('#pgSub').textContent = a ? `${a.aat?'AAT '+a.aat+' · ':''}${uNome(a.unidade_id)} · ${a.data_acidente?fdate(a.data_acidente):a.ano}` : 'Preencha conforme o formulário de investigação';
   const unis = S.unidades.filter(u=>u.ativa!==false && (isAdmin()||meu(u.id)));
   const uid = v.unidade_id;
   const dl = (n)=>`<datalist id="dl_${n}">${sugestoes(n,isAdmin()?null:uid).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
@@ -851,6 +944,7 @@ function viewForm(id){
     <div class="fs"><h3><span class="num">1</span>Identificação</h3><div class="row">
       <label class="f"><span>Unidade <em>*</em></span><select name="unidade_id" required ${unis.length>1?'':'disabled'}>${unis.map(u=>`<option value="${u.id}" ${u.id===uid?'selected':''}>${esc(u.nome)}</option>`).join('')}${uid&&!unis.some(u=>u.id===uid)?`<option value="${uid}" selected>${esc(uNome(uid))}</option>`:''}</select></label>
       <label class="f"><span>Data do acidente ${a&&!a.data_acidente?'':'<em>*</em>'}</span><input type="date" name="data_acidente" value="${v.data_acidente||''}" max="${hoje()}" ${a&&!a.data_acidente?'':'required'}>${a&&!a.data_acidente?`<small>Histórico: só o ano ${a.ano} é conhecido</small>`:''}</label>
+      ${S.colAat?`<label class="f"><span>Nº da AAT</span><input name="aat" value="${esc(v.aat||'')}" placeholder="001/${new Date().getFullYear()}"><small id="aatHint">Análise de Acidente de Trabalho · formato 001/ANO (reinicia todo ano)</small></label>`:''}
       <label class="f"><span>Hora</span><input type="time" name="hora" value="${(v.hora||'').slice(0,5)}"></label>
       <label class="f"><span>Vínculo</span>${sel('vinculo',L.vinculo,v.vinculo,{outro:false})}</label>
       <div class="f full"><span>Classificação <em>*</em></span>${radio('classificacao',L.classificacao,v.classificacao)}</div>
@@ -895,6 +989,14 @@ function viewForm(id){
   const F=$('#fAcid');
   if(ro) F.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
   F.querySelectorAll('select[data-outro="1"]').forEach(s=>s.addEventListener('change',()=>{ const i=F.querySelector(`[data-for="${s.name}"]`); i.classList.toggle('hidden',s.value!=='__outro'); if(s.value==='__outro') i.focus(); }));
+  if(F.aat){
+    const anoForm=()=> (F.data_acidente.value||'').slice(0,4) || (a?String(a.ano):String(new Date().getFullYear()));
+    let auto = !a && !F.aat.value;
+    const sugere=()=>{ if(!auto) return; const ano=anoForm(); F.aat.value=proximaAAT(+F.unidade_id.value, ano); $('#aatHint').textContent='Sugestão automática: próxima AAT de '+ano+' (pode editar)'; };
+    F.aat.addEventListener('input',()=>{ auto=false; $('#aatHint').textContent='Análise de Acidente de Trabalho · formato 001/ANO (reinicia todo ano)'; });
+    F.aat.addEventListener('blur',()=>{ if(F.aat.value) F.aat.value=normalizaAAT(F.aat.value, anoForm()); });
+    F.data_acidente.addEventListener('change',sugere); F.unidade_id.addEventListener('change',sugere); sugere();
+  }
   const syncDias=()=>{ const com=F.afastamento.value==='Com afastamento'; $('#reqDias').classList.toggle('hidden',!com); F.dias_perdidos.required=com;
     if(F.afastamento.value==='Sem afastamento') F.dias_perdidos.value=0; };
   F.querySelectorAll('[name=afastamento]').forEach(r=>r.addEventListener('change',syncDias)); syncDias();
@@ -921,6 +1023,7 @@ function viewForm(id){
       dias_perdidos: F.dias_perdidos.value===''?null:+F.dias_perdidos.value, dias_debitados:+F.dias_debitados.value||0,
       cat_emitida: radioV('cat_emitida')===null?null:radioV('cat_emitida')==='Sim',
       ...(S.colRep?{reportavel: radioV('reportavel')!=='Não'}:{}),
+      ...(S.colAat?{aat: normalizaAAT(F.aat.value, (F.data_acidente.value||'').slice(0,4)||(a?a.ano:new Date().getFullYear()))}:{}),
       tipo_acidente:val('tipo_acidente'), natureza_lesao:val('natureza_lesao'), parte_corpo:val('parte_corpo'), lado:val('lado'),
       parte_corpo_detalhe:val('parte_corpo_detalhe'), agente_causador:(val('agente_causador')||'').trim()||null,
       local_acidente:(val('local_acidente')||'').trim()||null, area_colaborador:(val('area_colaborador')||'').trim()||null,
@@ -935,6 +1038,11 @@ function viewForm(id){
       o.reclass_data=o.reclassificado?(F.reclass_data.value||null):null; o.reclass_motivo=o.reclassificado?(F.reclass_motivo.value.trim()||null):null;
     }
     if(a) o.id=a.id;
+    if(o.aat){ const p=aatNum(o.aat);
+      if(!p && !confirm(`A AAT "${o.aat}" não está no formato 001/ANO.\n\nSalvar mesmo assim?`)) return;
+      if(p && o.ano && p.ano!==+o.ano && !confirm(`A AAT ${o.aat} é de ${p.ano}, mas o acidente é de ${o.ano}. A numeração reinicia a cada ano.\n\nSalvar mesmo assim?`)) return; }
+    if(o.aat){ const dup=S.acid.find(x=>x.aat&&x.aat.trim().toLowerCase()===o.aat.toLowerCase()&&grupoAAT(x.unidade_id)===grupoAAT(o.unidade_id)&&(!a||x.id!==a.id));
+      if(dup && !confirm(`Já existe outro acidente com a AAT ${o.aat} (${dup.data_acidente?fdate(dup.data_acidente):dup.ano} · ${uNome(dup.unidade_id)}).\n\nSalvar mesmo assim?`)) return; }
     $('#btnSave').disabled=true;
     try{
       const r = await DB.saveAcid({...o});
@@ -1312,7 +1420,7 @@ function viewRelatorio(){
   const [Y,M]=st.mes.split('-').map(Number); const ids=pickU(st.uni); const unis=unisVis().filter(u=>ids.includes(u.id));
   const mes = S.acid.filter(a=>ids.includes(a.unidade_id)&&a.ano===Y&&a.mes===M);
   const ytd = S.acid.filter(a=>ids.includes(a.unidade_id)&&a.ano===Y&&(a.mes?a.mes<=M:true));
-  const tipM=mes.filter(a=>!ehTraj(a)), tipY=ytd.filter(a=>!ehTraj(a));
+  const tipM=mes.filter(a=>!ehTraj(a)&&!naoRep(a)), tipY=ytd.filter(a=>!ehTraj(a)&&!naoRep(a));
   const hM=S.hht.filter(h=>ids.includes(h.unidade_id)&&h.ano===Y&&h.mes===M), hY=S.hht.filter(h=>ids.includes(h.unidade_id)&&h.ano===Y&&h.mes<=M);
   const IM=indic(tipM,hM), IY=indic(tipY,hY);
   const s12=serie12(ids, mm(Y,M), 12); const l12=s12[s12.length-1]||{};
@@ -1328,7 +1436,7 @@ function viewRelatorio(){
       <div class="rp-head"><div><div class="rp-k">Relatório mensal de segurança do trabalho</div><h2>${nomeMes} · ${esc(st.uni?uNome(+st.uni):'Todas as unidades')}</h2></div><div class="rp-d">Gerado em ${fdate(hoje())}<br>SIGAC</div></div>
       <h4>Resumo</h4>
       <table class="rp-t"><thead><tr><th></th><th class="n">${nomeMes}</th><th class="n">Acumulado ${Y}</th></tr></thead><tbody>
-        <tr><td>Acidentes (sem trajeto)</td><td class="n">${IM.total}</td><td class="n">${IY.total}</td></tr>
+        <tr><td>Acidentes (sem trajeto e sem não reportados)</td><td class="n">${IM.total}</td><td class="n">${IY.total}</td></tr>
         <tr><td>Com afastamento</td><td class="n">${IM.com}</td><td class="n">${IY.com}</td></tr>
         <tr><td>Sem afastamento</td><td class="n">${IM.sem}</td><td class="n">${IY.sem}</td></tr>
         <tr><td>Dias perdidos</td><td class="n">${IM.dias}</td><td class="n">${IY.dias}</td></tr>
@@ -1349,9 +1457,9 @@ function viewRelatorio(){
         ${unis.map(u=>{ const r=tipY.filter(a=>a.unidade_id===u.id); const i=indic(r,hY.filter(h=>h.unidade_id===u.id)); const mt=metaDe(u.id,Y); const ds=diasSemAcidente(u.id);
           return `<tr><td>${esc(u.nome)}</td><td class="n">${i.total}</td><td class="n">${i.com}</td><td class="n">${i.dias}</td><td class="n">${ytd.filter(a=>a.unidade_id===u.id&&ehTraj(a)).length}</td><td class="n">${ocY.filter(o=>o.unidade_id===u.id&&o.tipo==='Near Miss').length}</td><td class="n">${fmt(i.tf,2)}${semaforo(i.tf,mt?.meta_tf)}</td><td class="n">${mt?.meta_tf!=null?fmt(mt.meta_tf,2):'—'}</td><td class="n">${ds?ds.dias:'—'}</td></tr>`; }).join('')}</tbody></table>`:''}
       <h4>Acidentes do mês</h4>
-      ${mes.length?`<table class="rp-t"><thead><tr><th>Data</th>${unis.length>1?'<th>Unidade</th>':''}<th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Agente</th><th>Local</th></tr></thead><tbody>
-        ${mes.sort((a,b)=>(a.data_acidente||'').localeCompare(b.data_acidente||'')).map(a=>`<tr><td>${fdate(a.data_acidente)}</td>${unis.length>1?`<td>${esc(uNome(a.unidade_id))}</td>`:''}<td>${esc(a.classificacao)}</td><td>${esc(a.afastamento)}${a.reclassificado?' (reclass.)':''}</td><td class="n">${a.dias_perdidos??''}</td><td>${esc(a.natureza_lesao||'')}</td><td>${esc(a.parte_corpo||'')}</td><td>${esc(a.agente_causador||'')}</td><td>${esc(a.local_acidente||'')}</td></tr>`).join('')}</tbody></table>
-        ${mes.filter(a=>a.descricao).map(a=>`<p class="rp-desc"><b>${fdate(a.data_acidente)} · ${esc(a.local_acidente||'')}:</b> ${esc(a.descricao)}${a.acoes?`<br><i>Ações:</i> ${esc(a.acoes)}`:''}</p>`).join('')}`
+      ${mes.length?`<table class="rp-t"><thead><tr><th>AAT</th><th>Data</th>${unis.length>1?'<th>Unidade</th>':''}<th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Agente</th><th>Local</th></tr></thead><tbody>
+        ${mes.sort((a,b)=>(a.data_acidente||'').localeCompare(b.data_acidente||'')).map(a=>`<tr><td>${esc(a.aat||'—')}</td><td>${fdate(a.data_acidente)}</td>${unis.length>1?`<td>${esc(uNome(a.unidade_id))}</td>`:''}<td>${esc(a.classificacao)}</td><td>${esc(a.afastamento)}${a.reclassificado?' (reclass.)':''}</td><td class="n">${a.dias_perdidos??''}</td><td>${esc(a.natureza_lesao||'')}</td><td>${esc(a.parte_corpo||'')}</td><td>${esc(a.agente_causador||'')}</td><td>${esc(a.local_acidente||'')}</td></tr>`).join('')}</tbody></table>
+        ${mes.filter(a=>a.descricao).map(a=>`<p class="rp-desc"><b>${a.aat?'AAT '+esc(a.aat)+' · ':''}${fdate(a.data_acidente)} · ${esc(a.local_acidente||'')}:</b> ${esc(a.descricao)}${a.acoes?`<br><i>Ações:</i> ${esc(a.acoes)}`:''}</p>`).join('')}`
         :'<p>Nenhum acidente registrado no mês.</p>'}
       <h4>Near miss e incidentes do mês</h4>
       ${ocM.length?`<table class="rp-t"><thead><tr><th>Data</th>${unis.length>1?'<th>Unidade</th>':''}<th>Tipo</th><th>Nível</th><th>Local</th><th>Atividade</th><th>Ação</th></tr></thead><tbody>
@@ -1420,6 +1528,22 @@ function bindBackup(){
 }
 
 
+/* ---------- AAT: NNN/ANO, reinicia a cada ano ---------- */
+const grupoAAT = uid => +uid;   // sequência da AAT é por unidade e reinicia a cada ano
+const aatNum = t => { const m=String(t||'').match(/^(\d{1,4})\/(\d{4})$/); return m?{n:+m[1],ano:+m[2]}:null; };
+function proximaAAT(uid, ano, ignorarId){
+  const g=grupoAAT(uid);
+  const usados=S.acid.filter(a=>a.id!==ignorarId&&a.aat&&grupoAAT(a.unidade_id)===g).map(a=>aatNum(a.aat)).concat(S.oc.filter(o=>o.aat&&grupoAAT(o.unidade_id)===g).map(o=>aatNum(o.aat)))
+    .filter(x=>x&&x.ano===+ano).map(x=>x.n);
+  return String((usados.length?Math.max(...usados):0)+1).padStart(3,'0')+'/'+ano;
+}
+function normalizaAAT(t, ano){
+  t=String(t||'').trim().replace(/\s+/g,'').replace(/[-.\\]/g,'/'); if(!t) return null;
+  let m=t.match(/^(\d{1,4})$/); if(m) return m[1].padStart(3,'0')+'/'+ano;
+  m=t.match(/^(\d{1,4})\/(\d{2}|\d{4})$/); if(m) return m[1].padStart(3,'0')+'/'+(m[2].length===2?'20'+m[2]:m[2]);
+  return t;
+}
+
 /* ---------- reclassificar acidente → near miss ---------- */
 function reclassParaNM(a){
   const motivo = prompt('Reclassificar este acidente como NEAR MISS.\n\nEle sai da lista de acidentes (e dos totais, TF, 12 MR) e passa a ser um near miss, guardando como era antes.\n\nMotivo da reclassificação (opcional):', '');
@@ -1434,13 +1558,13 @@ function reclassParaNM(a){
     descricao:[a.descricao, a.causa_raiz?('Causa: '+a.causa_raiz):'', a.agente_causador?('Agente: '+a.agente_causador):''].filter(Boolean).join('\n')||de,
     acoes:a.acoes||null, status_acao:a.acoes?'Em andamento':'Aberta',
     observacao:['Reclassificado de acidente para near miss ('+de+')', motivo, a.observacao].filter(Boolean).join(' — '),
-    reclass_de:de, reclass_data:hoje(), reclass_motivo:motivo||null };
+    reclass_de:de, reclass_data:hoje(), reclass_motivo:motivo||null, aat:a.aat||null };
   nm.ano=+nm.data_ocorrencia.slice(0,4); nm.mes=+nm.data_ocorrencia.slice(5,7);
   (async()=>{
     let novo;
     try{ novo = await DB.saveOc({...nm}); }
     catch(e){ // banco sem as colunas do 10_reclass_near_miss.sql: salva só com a observação
-      if(/reclass_/.test(errMsg(e))){ const x={...nm}; delete x.reclass_de; delete x.reclass_data; delete x.reclass_motivo;
+      if(/reclass_|aat/.test(errMsg(e))){ const x={...nm}; delete x.reclass_de; delete x.reclass_data; delete x.reclass_motivo; delete x.aat;
         try{ novo = await DB.saveOc(x); novo.reclass_de = de; }catch(e2){ toast(errMsg(e2),true); return; } }
       else { toast(errMsg(e),true); return; } }
     try{ await DB.delAcid(a.id); }
@@ -1538,6 +1662,8 @@ async function carregar(){
   S.unidades.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   S.acid.forEach(a=>{ a.dias_perdidos = a.dias_perdidos==null?null:+a.dias_perdidos; });
   S.colRep = S.demo || S.acid.some(a=>'reportavel' in a);
+  S.colAat = S.demo || S.acid.some(a=>'aat' in a);
+  if(!S.fa) S.fa = FA0();
 }
 async function entrar(user){
   S.user=user;

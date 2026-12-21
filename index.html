@@ -31,9 +31,10 @@ a{color:var(--brand-2)}
 /* ---------- layout ---------- */
 .app{display:grid;grid-template-columns:var(--sw) 1fr;min-height:100vh;transition:grid-template-columns .2s}
 body.navmin{--sw:68px}
-.side{background:var(--brand);color:#dbe6f1;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:hidden auto;padding-top:20px}
+.side{background:var(--brand);color:#dbe6f1;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;overflow:hidden auto}
+.sidehead{position:sticky;top:0;z-index:3;background:var(--brand);padding-top:20px;flex:none}
 .side{scrollbar-width:none}.side::-webkit-scrollbar{display:none}
-@media (max-height:820px) and (min-width:821px){.side{padding-top:12px}.nav{padding:6px 10px}.nav a,.navtog{min-height:34px;height:auto}.navtog{height:34px}.nav .sep{margin:5px 6px}.me{padding:10px 12px}.me .role{margin:2px 0 6px}.strip{margin-bottom:8px}}
+@media (max-height:820px) and (min-width:821px){.sidehead{padding-top:12px}.nav{padding:6px 10px}.nav a,.navtog{min-height:34px;height:auto}.navtog{height:34px}.nav .sep{margin:5px 6px}.me{padding:10px 12px}.me .role{margin:2px 0 6px}.strip{margin-bottom:8px}}
 @media (max-height:680px) and (min-width:821px){.nav a,.navtog{min-height:31px}.navtog{height:31px}.nav a svg,.navtog svg{width:18px;height:18px}}
 .strip{display:flex;height:4px;border-radius:2px;overflow:hidden;margin:0 16px 12px}.strip i{flex:1}
 .navtog{display:flex;align-items:center;gap:12px;height:42px;margin:0 10px;padding:0 13px;border:0;border-radius:9px;background:transparent;color:#c9d7e5;cursor:pointer;font-weight:500;white-space:nowrap}
@@ -205,6 +206,84 @@ table.heat th{text-align:center}
 body.tvmode .side, body.tvmode .top, body.tvmode .mobilebar, body.tvmode .demo{display:none!important}
 body.tvmode .app{grid-template-columns:1fr}
 body.tvmode .content{padding:0}
+/* ---------- abertura (transição) ---------- */
+#intro{position:fixed;inset:0;z-index:2000;background:#002266;overflow:hidden;cursor:pointer}
+#intro .ic{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+#intro .badge{width:96px;height:96px;border-radius:24px;background:#00A9E0;display:grid;place-items:center;box-shadow:0 18px 50px rgba(0,169,224,.35);animation:inBadge .7s cubic-bezier(.2,.8,.2,1) .1s both}
+#intro .badge svg{width:50px;height:50px}
+#intro .badge path{stroke-dasharray:64;animation:inDraw .8s ease-out .4s both}
+#intro .word{font:700 64px/1 Barlow,"Segoe UI",sans-serif;letter-spacing:8px;color:#fff;overflow:hidden;padding:4px 0 4px 8px}
+#intro .word span{display:inline-block;animation:inLetter .55s cubic-bezier(.2,.8,.2,1) both}
+#intro .tag{font:500 15px Barlow,"Segoe UI",sans-serif;letter-spacing:2px;text-transform:uppercase;color:#9FB6DA;animation:inFade .6s ease .9s both}
+#intro .load{width:160px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;animation:inFade .4s ease 1.2s both}
+#intro .load i{display:block;width:40%;height:100%;background:#00A9E0;animation:inLoad 1.1s ease-in-out infinite}
+#intro .skip{position:absolute;right:24px;bottom:20px;font:500 13px Barlow,"Segoe UI",sans-serif;color:#7F95BD;animation:inFade .4s ease 1.4s both}
+#intro .st{position:absolute;bottom:0;height:100%;transform:translateY(101%)}
+#intro.go .st{animation:inStripe .5s cubic-bezier(.6,0,.2,1) forwards}
+#intro.out{animation:inCurtain .75s cubic-bezier(.75,0,.25,1) forwards}
+#intro.out.fast{animation-duration:.4s}
+@keyframes inBadge{0%{opacity:0;transform:scale(.4) rotate(-12deg)}70%{transform:scale(1.08) rotate(2deg)}100%{opacity:1;transform:none}}
+@keyframes inDraw{from{stroke-dashoffset:64}to{stroke-dashoffset:0}}
+@keyframes inLetter{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes inFade{from{opacity:0}to{opacity:1}}
+@keyframes inLoad{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+@keyframes inStripe{from{transform:translateY(101%)}to{transform:none}}
+@keyframes inCurtain{to{transform:translateY(-100%)}}
+/* ---------- tela inicial ---------- */
+body.home .side,body.home .top,body.home .mobilebar{display:none!important}
+body.home .app{grid-template-columns:1fr}
+body.home .content{padding:0}
+.home-w{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+.home-strip{display:flex;height:6px;transform-origin:left;animation:hBar .9s cubic-bezier(.6,0,.2,1) both}.home-strip i{flex:1}
+.home-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding:16px 40px;background:#fff;border-bottom:1px solid var(--line)}
+.home-b{display:flex;align-items:center;gap:12px}.home-b b{display:block;font-size:20px;letter-spacing:.5px;color:var(--brand)}.home-b small{font-size:13px;color:var(--text-2)}
+.home-m{flex:1;width:100%;max-width:1180px;margin:0 auto;padding:34px 40px 30px;display:flex;flex-direction:column;gap:26px}
+.home-hi{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px}
+.home-hi .d{font-size:15px;color:var(--text-2);font-weight:500}
+.home-hi h1{margin:6px 0 0;font-size:38px;font-weight:700;color:var(--brand);letter-spacing:-.3px;line-height:1.1}
+.home-hi p{margin:6px 0 0;font-size:17px;color:#3D4B5C}
+.home-dsa{display:flex;align-items:center;gap:14px;background:var(--green);color:#fff;border-radius:14px;padding:14px 22px}
+.home-dsa b{font-size:42px;line-height:1}.home-dsa span{font-size:15px;line-height:1.25;color:#DCEFC4}
+.home-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.tile{display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:#fff;border:1px solid var(--line);color:var(--text);text-decoration:none;min-height:148px;transition:transform .15s,box-shadow .15s}
+.tile:hover,.rtile:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(0,34,102,.12)}
+.tile svg{width:30px;height:30px;color:var(--brand-2)}
+.tile b{font-size:21px}.tile small{display:block;font-size:14px;color:var(--text-2);margin-top:4px}
+.tile.pri{background:var(--brand-2);border-color:var(--brand-2);color:#fff}.tile.pri svg{color:#fff}.tile.pri small{color:#C9D7F0}
+.home-sec h2{margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-2)}
+.rtile{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:14px;background:#fff;border:1px solid var(--line);border-top:4px solid var(--c);color:var(--text);text-decoration:none;font-size:18px;font-weight:600;transition:transform .15s,box-shadow .15s}
+.rtile svg{width:26px;height:26px;color:var(--ci);flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:10px}.chips a{padding:10px 16px;border-radius:99px;background:#E8EEF5;color:#0B2A5C;text-decoration:none;font-weight:600;font-size:15px}.chips a:hover{background:#DCE5F0}
+.home-f{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:12px 40px;border-top:1px solid var(--line);background:#fff;font-size:14px;color:var(--text-2)}
+.home-f .acts{display:flex;gap:20px;flex-wrap:wrap}
+.home-f button{font:inherit;font-weight:600;color:var(--brand-2);background:none;border:0;cursor:pointer;padding:8px 0}
+.ani{animation:hUp .7s cubic-bezier(.2,.75,.2,1) both;animation-delay:var(--d,0s)}
+body:not(.ready) .ani,body:not(.ready) .home-strip{animation-play-state:paused}
+@keyframes hUp{from{opacity:0;transform:translateY(22px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes hBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media (max-width:820px){.home-h,.home-f{padding-left:16px;padding-right:16px}.home-m{padding:22px 16px}.home-hi h1{font-size:28px}}
+/* ---------- tour ---------- */
+#tourBlock{position:fixed;inset:0;z-index:1500}
+#tourMask{position:fixed;inset:0;z-index:1501;pointer-events:none;width:100%;height:100%}
+.tourRing{position:fixed;z-index:1501;border-radius:12px;box-shadow:0 0 0 4px #00A9E0;pointer-events:none}
+#tourTip{position:fixed;z-index:1502;width:370px;max-width:calc(100vw - 24px);background:#fff;color:var(--text);border-radius:14px;padding:18px 18px 14px;box-shadow:0 16px 40px rgba(0,18,51,.35);animation:tPop .3s ease-out both}
+#tourTip .n{font-size:12px;font-weight:700;letter-spacing:.8px;color:#0077A3;text-transform:uppercase}
+#tourTip h4{margin:4px 0 0;font-size:19px;color:var(--brand)}
+#tourTip p{margin:6px 0 14px;font-size:15px;line-height:1.45;color:#3D4B5C}
+#tourTip .bt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.aud-d{margin-top:6px;border-collapse:collapse;font-size:12.5px;min-width:320px}.aud-d td,.aud-d th{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}.aud-d th{background:var(--surface-2)}
+table.aud td{vertical-align:top}.muted{color:var(--text-3)}
+table.aud .pill{background:#E8EEF5;color:#0B2A5C}table.aud .pill.ok{background:var(--ok-bg);color:var(--ok)}table.aud .pill.bad{background:var(--bad-bg);color:var(--bad)}table.aud .pill.warn{background:var(--warn-bg);color:var(--warn)}
+table.aud details summary{cursor:pointer;color:var(--brand-2);font-weight:600}
+.tbtn{font:inherit;font-size:15px;font-weight:600;border:0;border-radius:10px;padding:10px 18px;cursor:pointer;min-height:44px;background:var(--brand-2);color:#fff}
+.tbtn.sec{background:#E8EEF5;color:var(--brand-2)}.tbtn.lnk{background:none;color:var(--text-2);padding:8px 0;font-size:14px}
+#tourModal{position:fixed;inset:0;z-index:1600;background:rgba(0,18,51,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#tourModal .box{width:100%;max-width:460px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:tPop .3s ease-out both;text-align:center}
+#tourModal .in{padding:26px 26px 24px}#tourModal h2{margin:14px 0 6px;font-size:25px;color:var(--brand)}#tourModal p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#3D4B5C}
+#tourModal .kick{font-size:12px;font-weight:700;letter-spacing:1px;color:#0077A3;text-transform:uppercase}
+@keyframes tPop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#intro{display:none!important}.ani,.home-strip,#tourTip,#tourModal .box{animation:none!important}}
+
 .tv{min-height:100vh;background:#0b1e30;color:#e6eef6;padding:28px 34px;position:relative}
 .tv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:24px}
 .tv-t{font-size:clamp(22px,2.6vw,38px);font-weight:700}.tv-s{color:#8fa6bd;font-size:15px}
@@ -245,6 +324,17 @@ body.tvmode .content{padding:0}
 </style>
 </head>
 <body>
+<div id="intro" title="Clique para pular" aria-hidden="true">
+  <div class="ic">
+    <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>
+    <div class="word"><span style="animation-delay:.5s">S</span><span style="animation-delay:.56s">I</span><span style="animation-delay:.62s">G</span><span style="animation-delay:.68s">A</span><span style="animation-delay:.74s">C</span></div>
+    <div class="tag">Segurança do trabalho · Mauser</div>
+    <div class="load"><i></i></div>
+  </div>
+  <div class="skip">Clique para pular</div>
+  <span class="st" style="left:0;width:25.2%;background:#00A9E0"></span><span class="st" style="left:25%;width:25.2%;background:#84BD00;animation-delay:.07s"></span><span class="st" style="left:50%;width:25.2%;background:#035F1D;animation-delay:.14s"></span><span class="st" style="left:75%;width:25%;background:#0033A0;animation-delay:.21s"></span>
+</div>
+<script>if(/^#tv/.test(location.hash)||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){var _i=document.getElementById('intro');_i.parentNode.removeChild(_i);document.body.classList.add('ready');}</script>
 
 <!-- ================= LOGIN ================= -->
 <div id="loginView" class="login hidden">
@@ -271,9 +361,11 @@ body.tvmode .content{padding:0}
 <!-- ================= APP ================= -->
 <div id="appView" class="app hidden">
   <aside class="side" id="side">
+    <div class="sidehead">
     <div class="strip" aria-hidden="true"><i style="background:#00A9E0"></i><i style="background:#84BD00"></i><i style="background:#035F1D"></i><i style="background:#0033A0"></i></div>
     <button type="button" class="navtog" id="navTog" aria-label="Recolher menu" title="Recolher menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="lb">Recolher menu</span></button>
     <div class="sep" style="height:1px;background:rgba(255,255,255,.08);margin:8px 16px"></div>
+    </div>
     <nav class="nav" id="nav"></nav>
     <div class="me" id="me"></div>
   </aside>
@@ -330,7 +422,7 @@ const NI = 'Não informado';
    ESTADO
    ===================================================================== */
 const S = { user:null, perfil:null, unidades:[], acid:[], hht:[], oc:[], ocErro:null, metas:[], metasErro:null, perfis:[], charts:{}, demo:false,
-            f:{ ano:'', unidade:'', classif:'sem-trajeto', vinc:'', est:'rep' }, fa:null, kset:{} };
+            f:{ ano:'', unidade:'', classif:'sem-trajeto', vinc:'corp', est:'rep' }, fa:null, kset:{} };
 
 /* =====================================================================
    CAMADA DE DADOS — Supabase  |  Demonstração (localStorage)
@@ -382,7 +474,25 @@ function supaDB(){
                     : await sb.from('unidades').insert(o).select().single()); },
     async savePerfil(o){ chk(await sb.from('perfis').upsert(o)); },
     async delPerfil(email){ chk(await sb.from('perfis').delete().eq('email',email)); },
+    async auditoria(f={}){ let q=sb.from('auditoria').select('*').order('quando',{ascending:false}).limit(3000);
+      if(f.de) q=q.gte('quando',f.de+'T00:00:00'); if(f.ate) q=q.lte('quando',f.ate+'T23:59:59'); if(f.email) q=q.eq('email',f.email);
+      if(f.acao) q=q.eq('acao',f.acao); if(f.tabela) q=q.in('tabela',f.tabela.split(',')); return chk(await q); },
+    async evento(acao,resumo){ try{ await sb.rpc('registrar_evento',{p_acao:acao,p_resumo:resumo}); }catch(e){} },
   };
+}
+
+/* registro de atividades no modo demonstração (fica só neste navegador) */
+function demoAud(){ try{ return JSON.parse(localStorage.getItem('sigac_demo_aud')||'[]'); }catch(e){ return []; } }
+function demoLog(x){ const a=demoAud(); a.unshift(Object.assign({id:Date.now()+Math.random(),quando:new Date().toISOString(),email:S.perfil&&S.perfil.email},x)); try{ localStorage.setItem('sigac_demo_aud',JSON.stringify(a.slice(0,500))); }catch(e){} }
+function demoAuditar(db){
+  const resumo=(t,o)=>t==='acidentes'?['AAT '+(o.aat||'s/ nº'),o.data_acidente?fdate(o.data_acidente):'',o.afastamento].filter(Boolean).join(' · '):t==='ocorrencias'?[o.tipo,o.data_ocorrencia?fdate(o.data_ocorrencia):'',o.local_ocorrencia].filter(Boolean).join(' · '):'';
+  const wrapSave=(nome,t,lista)=>{ const f=db[nome]; db[nome]=async o=>{ const id=o.id; const antes=id?JSON.parse(JSON.stringify((S[lista]||[]).concat(S.cs||[]).find(x=>x.id===id)||{})):null; const r=await f(Object.assign({},o));
+    let dados=null; if(antes){ dados={}; Object.keys(o).forEach(k=>{ if(k!=='id'&&JSON.stringify(antes[k]??null)!==JSON.stringify(o[k]??null)) dados[k]=[antes[k]??null,o[k]??null]; }); if(!Object.keys(dados).length) return r; }
+    demoLog({acao:id?'UPDATE':'INSERT',tabela:t,registro_id:String((r&&r.id)||id||''),unidade_id:o.unidade_id,resumo:resumo(t,Object.assign({},antes||{},o)),dados}); return r; }; };
+  const wrapDel=(nome,t,lista)=>{ const f=db[nome]; db[nome]=async id=>{ const antes=(S[lista]||[]).concat(S.cs||[]).find(x=>x.id===id)||{}; await f(id); demoLog({acao:'DELETE',tabela:t,registro_id:String(id),unidade_id:antes.unidade_id,resumo:resumo(t,antes),dados:antes}); }; };
+  wrapSave('saveAcid','acidentes','acid'); wrapDel('delAcid','acidentes','acid'); wrapSave('saveOc','ocorrencias','oc'); wrapDel('delOc','ocorrencias','oc');
+  const h=db.saveHHT; db.saveHHT=async rows=>{ await h(rows); rows.forEach(r=>demoLog({acao:'UPDATE',tabela:'hht',unidade_id:r.unidade_id,resumo:'HHT '+String(r.mes).padStart(2,'0')+'/'+r.ano})); };
+  return db;
 }
 function demoDB(){
   const KEY='sigac_demo_v1';
@@ -422,6 +532,8 @@ function demoDB(){
       o.id=Math.max(0,...d.unidades.map(u=>u.id))+1; if(o.ativa===undefined) o.ativa=true; d.unidades.push(o); save(); return o; },
     async savePerfil(o){ const i=d.perfis.findIndex(p=>p.email===o.email); if(i>=0) d.perfis[i]=o; else d.perfis.push(o); save(); },
     async delPerfil(email){ d.perfis=d.perfis.filter(p=>p.email!==email); save(); },
+    async auditoria(f={}){ let a=demoAud(); return a.filter(x=>(!f.de||x.quando.slice(0,10)>=f.de)&&(!f.ate||x.quando.slice(0,10)<=f.ate)&&(!f.email||x.email===f.email)&&(!f.acao||x.acao===f.acao)&&(!f.tabela||f.tabela.split(',').includes(x.tabela))); },
+    async evento(acao,resumo){ demoLog({acao,resumo}); },
     verComo(email){ d.verComo=email; save(); location.reload(); },
     get raw(){ return d; }
   };
@@ -580,6 +692,8 @@ const legendAfast = (ni=true) => `<div class="legend"><span><i style="background
    NAVEGAÇÃO
    ===================================================================== */
 const ICON = {
+  auditoria:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H7a2 2 0 00-2 2v13a2 2 0 002 2h5"/><path d="M15 4h2a2 2 0 012 2v4"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><circle cx="17" cy="17" r="4"/><path d="M17 15.5V17l1 1"/></svg>',
+  inicio:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
   suspeito:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v3M11 14h.01"/></svg>',
   geral:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>',
   unidade:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-4 7 4v13"/><path d="M9 21v-6h6v6"/></svg>',
@@ -596,6 +710,7 @@ const ICON = {
   xls:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>',
 };
 const ROUTES = {
+  inicio:    {t:'Início', s:'', show:()=>true, fn:viewInicio},
   geral:     {t:'Panorama geral', s:'Comparativo entre unidades', show:()=>true, fn:viewGeral},
   unidade:   {t:'Por unidade', s:'Indicadores e perfil dos acidentes', show:()=>true, fn:viewUnidade},
   indicadores:{t:'Indicadores 12 MR', s:'Fr0t, Fr1t, severidade, TRIR e LTIR — 12 meses móveis', show:()=>true, fn:viewIndicadores},
@@ -609,6 +724,7 @@ const ROUTES = {
   ocorrencias:{t:'Registros', s:'', show:()=>true, nav:false, fn:()=>{ location.hash='#registros/oc'; }},
   hht:       {t:'HHT mensal', s:'Horas-homem trabalhadas — base para TF e TG', show:()=>true, fn:viewHHT},
   admin:     {t:'Unidades e usuários', s:'Administração', show:isAdmin, fn:viewAdmin},
+  auditoria: {t:'Registro de atividades', s:'Quem fez o quê e quando no sistema', show:isAdmin, fn:viewAuditoria},
 };
 function renderNav(){
   let cur = (location.hash.slice(1).split('/')[0])||'geral'; if(cur==='ocorrencias') cur='registros'; if(cur==='novo' && location.hash.split('/')[1]) cur='registros'; if(cur==='ocorrencia' && location.hash.split('/')[1]) cur='registros'; if(cur==='suspeito' && location.hash.split('/')[1]) cur='registros';
@@ -624,6 +740,7 @@ function route(){
   const r = ROUTES[k] && ROUTES[k].show() ? ROUTES[k] : ROUTES.geral;
   const key = ROUTES[k]&&ROUTES[k].show()?k:'geral';
   Object.keys(S.charts).forEach(id=>{S.charts[id].destroy(); delete S.charts[id];});
+  document.body.classList.toggle('home', key==='inicio');
   if(key!=='tv'){ document.body.classList.remove('tvmode'); clearInterval(S.tvClock); clearInterval(S.tvData); }
   $('#pgTitle').textContent=r.t; $('#pgSub').textContent=r.s; $('#pgActions').innerHTML='';
   renderNav(); $('#side').classList.remove('open');
@@ -671,7 +788,7 @@ function bindFilters(rerender){
   const b=(id,fn)=>{ const e=$('#'+id); if(e) e.onclick=()=>{ fn(); rerender(); }; };
   b('vCorp',()=>{ F.est='rep'; F.classif='sem-trajeto'; F.vinc='corp'; });
   b('vReal',()=>{ F.est='todos'; F.classif='sem-trajeto'; F.vinc=''; });
-  b('vLimpa',()=>{ F.est='rep'; F.classif='sem-trajeto'; F.vinc=''; S.fa=FA0(); });
+  b('vLimpa',()=>{ F.est='rep'; F.classif='sem-trajeto'; F.vinc='corp'; S.fa=FA0(); });
 }
 
 /* =====================================================================
@@ -745,6 +862,8 @@ function viewGeral(){
       <div class="card c6"><h3>Parte do corpo atingida</h3><div class="cs">${per}</div><div class="chart"><canvas id="cParte"></canvas></div></div>
     </div>`;
   bindFilters(viewGeral); bindKset();
+  if(!tourVisto('geral') && !S.tourOn && !document.getElementById('tourModal')) quandoAbrir(()=>setTimeout(()=>{ if(!/^#geral/.test(location.hash)||S.tourOn||document.getElementById('tourModal')) return;
+    tourModal({kick:'Parte 2 do tour',titulo:'Entendendo o Panorama geral',texto:'Vamos ver o que cada filtro faz e por que a visão corporativa é diferente da visão real.',ok:'Continuar tour',nao:'Agora não',onOk:()=>tourGeral(),onNao:()=>marcarTour('geral')}); },600));
   document.querySelectorAll('[data-u]').forEach(a=>a.onclick=()=>{S.f.unidade=a.dataset.u;});
   stackAfast('cU', porU.map(p=>p.u.nome), porU.map(p=>p.r), {horizontal:true});
   $('#cU').parentElement.style.height=Math.max(220,porU.length*44+40)+'px';
@@ -943,7 +1062,7 @@ function exportar(rows){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),'Resumo por unidade e ano');
   const hh=[['Unidade','Ano','Mês','HHT','Colaboradores']].concat(S.hht.slice().sort((a,b)=>a.unidade_id-b.unidade_id||a.ano-b.ano||a.mes-b.mes).map(h=>[uNome(h.unidade_id),h.ano,h.mes,+h.horas,h.colaboradores??'']));
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(hh),'HHT');
-  XLSX.writeFile(wb,'SIGAC_acidentes_'+hoje()+'.xlsx');
+  XLSX.writeFile(wb,'SIGAC_acidentes_'+hoje()+'.xlsx'); DB.evento&&DB.evento('EXPORT','Exportou '+rows.length+' acidente(s) para Excel');
 }
 
 /* =====================================================================
@@ -1157,7 +1276,7 @@ function exportarOc(rows){
    ['Teste álcool/drogas',o=>o.teste_alcool_drogas==null?'':o.teste_alcool_drogas?'Sim':'Não'],['Parte do corpo','parte_corpo'],['Natureza','natureza'],['Descrição','descricao'],['Ações','acoes'],['Status da ação','status_acao'],['Veio de acidente (reclassificado)',o=>o.reclass_de||(ocVeioDeAcid(o)?'Sim':'')],['Observação','observacao']];
   const data=[cols.map(c=>c[0])].concat(rows.map(o=>cols.map(([h,k])=>{const v=typeof k==='function'?k(o):o[k]; return v==null?'':v;})));
   const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=cols.map(c=>({wch:Math.max(10,c[0].length+2)}));
-  XLSX.utils.book_append_sheet(wb,ws,'Ocorrências'); XLSX.writeFile(wb,'SIGAC_ocorrencias_'+hoje()+'.xlsx');
+  XLSX.utils.book_append_sheet(wb,ws,'Ocorrências'); XLSX.writeFile(wb,'SIGAC_ocorrencias_'+hoje()+'.xlsx'); DB.evento&&DB.evento('EXPORT','Exportou '+rows.length+' ocorrência(s) para Excel');
 }
 function viewOcForm(id){
   if(S.ocErro){ viewOcorr(); return; }
@@ -1406,7 +1525,7 @@ function viewIndicadores(){
   $('#i12x').onclick=()=>{ const wb=XLSX.utils.book_new();
     const d=[['Mês','Acid. c/ afast. (mês)','Acid. s/ afast. (mês)','Dias perdidos (mês)','HHT (mês)','Acid. c/ afast. 12MR','Acid. s/ afast. 12MR','Dias 12MR','HHT 12MR','Fr0t 12MR','Fr1t 12MR','Severidade 12MR','TRIR 12MR','LTIR 12MR','TG 12MR']]
       .concat(s.map(r=>[r.rot,r.mCom,r.mSem,r.mDias,r.mH,r.com,r.sem,r.dias,r.H,r.fr0==null?'':+r.fr0.toFixed(2),r.fr1==null?'':+r.fr1.toFixed(2),r.sev==null?'':+r.sev.toFixed(1),r.trir==null?'':+r.trir.toFixed(2),r.ltir==null?'':+r.ltir.toFixed(2),r.tg==null?'':Math.round(r.tg)]));
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),'12MR'); XLSX.writeFile(wb,'SIGAC_12MR_'+(st.uni?uNome(+st.uni):'todas')+'_'+mmTxt(fim).replace('/','-')+'.xlsx'); };
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(d),'12MR'); XLSX.writeFile(wb,'SIGAC_12MR_'+(st.uni?uNome(+st.uni):'todas')+'_'+mmTxt(fim).replace('/','-')+'.xlsx'); DB.evento&&DB.evento('EXPORT','Exportou indicadores 12 MR ('+(st.uni?uNome(+st.uni):'todas as unidades')+')'); };
   const L0 = s.map(r=>r.rot);
   const line=(label,data,c,extra={})=>({label,data,borderColor:c,backgroundColor:c,borderWidth:2,pointRadius:2,pointHoverRadius:5,tension:0,spanGaps:false,...extra});
   const opt = {interaction:{mode:'index',intersect:false},scales:{y:{beginAtZero:true,grid:GRID,border:{display:false}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkipPadding:12}}},
@@ -1636,7 +1755,7 @@ function bindBackup(){
       const d=await DB.dump(); const stamp=hoje();
       const wb=XLSX.utils.book_new();
       Object.entries(d).forEach(([t,rows])=>{ if(!rows) return; const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{vazio:''}]); XLSX.utils.book_append_sheet(wb,ws,t.slice(0,31)); });
-      XLSX.writeFile(wb,'SIGAC_backup_'+stamp+'.xlsx');
+      XLSX.writeFile(wb,'SIGAC_backup_'+stamp+'.xlsx'); DB.evento&&DB.evento('EXPORT','Baixou o backup completo');
       const blob=new Blob([JSON.stringify({sistema:'SIGAC',gerado_em:new Date().toISOString(),tabelas:d},null,1)],{type:'application/json'});
       const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='SIGAC_backup_'+stamp+'.json'; document.body.appendChild(a); a.click(); a.remove();
       try{ localStorage.setItem(BK_KEY,new Date().toISOString()); }catch(e){}
@@ -1770,6 +1889,191 @@ async function viewAdmin(){
     try{ await DB.delPerfil(b.dataset.pd); toast('Acesso removido'); viewAdmin(); }catch(e){ toast(errMsg(e),true);} });
 }
 
+
+
+/* =====================================================================
+   VIEW: REGISTRO DE ATIVIDADES (auditoria) — só administrador
+   ===================================================================== */
+const AUD_ACAO={INSERT:['Criou','ok'],UPDATE:['Editou','warn'],DELETE:['Excluiu','bad'],LOGIN:['Abriu o sistema',''],EXPORT:['Exportou','']};
+const AUD_TAB={acidentes:'Acidente',ocorrencias:'Ocorrência / caso',hht:'HHT',metas:'Metas',unidades:'Unidade',perfis:'Usuário',perfil_unidades:'Acesso a unidades'};
+const AUD_CAMPO={aat:'AAT',data_acidente:'Data do acidente',data_ocorrencia:'Data da ocorrência',hora:'Hora',unidade_id:'Unidade',afastamento:'Afastamento',classificacao:'Classificação',
+  dias_perdidos:'Dias perdidos',dias_debitados:'Dias debitados',natureza_lesao:'Natureza da lesão',parte_corpo:'Parte do corpo',agente_causador:'Agente causador',tipo_acidente:'Tipo de acidente',
+  local_acidente:'Local',local_ocorrencia:'Local',descricao:'Descrição',observacao:'Observação',causa_raiz:'Causa raiz',acoes:'Ações',vinculo:'Vínculo',turno:'Turno',reportavel:'Entra na estatística',
+  estatistica:'Estatística',reclassificado:'Reclassificado',reclass_motivo:'Motivo da reclassificação',tipo:'Tipo',nivel:'Nível',conclusao:'Conclusão',horas:'Horas (HHT)',colaboradores:'Colaboradores',
+  papel:'Papel',nome:'Nome',email:'E-mail',meta_tf:'Meta TF',meta_acid_com:'Meta acid. c/ afast.',meta_acid_total:'Meta acid. total',ativa:'Ativa',cat_emitida:'CAT emitida',area_colaborador:'Área do colaborador',ocupacao:'Ocupação',lado:'Lado',parte_corpo_detalhe:'Detalhe parte do corpo',data_reporte:'Data do reporte',divisao:'Divisão / área',atividade:'Atividade',reclass_de:'Classificação anterior',reclass_data:'Data da reclassificação',tempo_funcao:'Tempo na função'};
+function audVal(k,v){ if(v==null||v==='') return '<span class="muted">vazio</span>'; if(k==='unidade_id') return esc(uNome(+v)); if(typeof v==='boolean') return v?'Sim':'Não';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(v)) return fdate(v); const t=typeof v==='object'?JSON.stringify(v):String(v); return esc(t.length>160?t.slice(0,160)+'…':t); }
+function audQuando(q){ const d=new Date(q); return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }
+async function viewAuditoria(){
+  if(!isAdmin()){ location.hash='#inicio'; return; }
+  const hojeS=hoje(), d30=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const F=S.audf=S.audf||{de:d30,ate:hojeS,email:'',acao:'',tabela:''};
+  if(!S.perfis||!S.perfis.length){ try{ S.perfis=await DB.perfis(); }catch(e){ S.perfis=[]; } }
+  const opt=(v,t,cur)=>`<option value="${esc(v)}" ${String(cur)===String(v)?'selected':''}>${esc(t)}</option>`;
+  $('#content').innerHTML=`<div class="filters">
+      <label>De<input type="date" id="auDe" value="${F.de}"></label><label>Até<input type="date" id="auAte" value="${F.ate}"></label>
+      <label>Usuário<select id="auEm">${opt('','Todos',F.email)}${S.perfis.map(p=>opt(p.email,(p.nome?p.nome+' · ':'')+p.email,F.email)).join('')}</select></label>
+      <label>Ação<select id="auAc">${opt('','Todas',F.acao)}${Object.entries(AUD_ACAO).map(([k,[t]])=>opt(k,t,F.acao)).join('')}</select></label>
+      <label>Onde<select id="auTb">${opt('','Tudo',F.tabela)}${opt('acidentes','Acidentes',F.tabela)}${opt('ocorrencias','Near miss, incidentes e casos suspeitos',F.tabela)}${opt('hht','HHT',F.tabela)}${opt('metas','Metas',F.tabela)}${opt('unidades,perfis,perfil_unidades','Unidades e usuários',F.tabela)}</select></label>
+      <div class="grow"></div><button class="btn" id="auXls">${ICON.xls} Exportar</button></div>
+    <div id="auBody"><div class="loading">Carregando…</div></div>`;
+  const set=(id,k)=>{ $('#'+id).onchange=e=>{ F[k]=e.target.value; viewAuditoria(); }; };
+  set('auDe','de'); set('auAte','ate'); set('auEm','email'); set('auAc','acao'); set('auTb','tabela');
+  let rows=[];
+  try{ rows=await DB.auditoria(F); }
+  catch(e){ $('#auBody').innerHTML=`<div class="note warn"><b>O registro de atividades ainda não está ligado.</b> Rode o arquivo <code>15_auditoria.sql</code> no Supabase (SQL Editor) e recarregue a página.<br><span class="muted">${esc(errMsg(e))}</span></div>`; return; }
+  if(location.hash!=='#auditoria') return;
+  const nome=e=>{ if(!e) return '<span class="muted">Supabase / importação</span>'; const p=(S.perfis||[]).find(x=>(x.email||'').toLowerCase()===e.toLowerCase()); return esc(p&&p.nome?p.nome:e); };
+  const link=r=>{ if(!r.registro_id||r.acao==='DELETE') return ''; if(r.tabela==='acidentes'&&S.acid.some(a=>String(a.id)===r.registro_id)) return '#novo/'+r.registro_id;
+    if(r.tabela==='ocorrencias'){ if((S.cs||[]).some(o=>String(o.id)===r.registro_id)) return '#suspeito/'+r.registro_id; if(S.oc.some(o=>String(o.id)===r.registro_id)) return '#ocorrencia/'+r.registro_id; } return ''; };
+  const det=r=>{ const d=r.dados; if(!d) return '';
+    if(r.acao==='UPDATE'){ const ks=Object.keys(d); return `<details><summary>${ks.length} campo(s): ${esc(ks.map(k=>AUD_CAMPO[k]||k).join(', ')).slice(0,90)}</summary><table class="aud-d"><tr><th>Campo</th><th>Antes</th><th>Depois</th></tr>${ks.map(k=>`<tr><td>${esc(AUD_CAMPO[k]||k)}</td><td>${audVal(k,d[k][0])}</td><td>${audVal(k,d[k][1])}</td></tr>`).join('')}</table></details>`; }
+    if(r.acao==='DELETE'){ const ks=Object.keys(d).filter(k=>d[k]!=null&&d[k]!==''&&!['id','criado_em','atualizado_em','ano','mes'].includes(k)); return `<details><summary>Ver dados do registro excluído</summary><table class="aud-d">${ks.map(k=>`<tr><td>${esc(AUD_CAMPO[k]||k)}</td><td colspan="2">${audVal(k,d[k])}</td></tr>`).join('')}</table></details>`; }
+    return ''; };
+  const n=k=>rows.filter(r=>r.acao===k).length;
+  $('#auBody').innerHTML=`<div class="kpis" style="margin-bottom:14px">
+      <div class="kpi"><div class="l">Atividades no período</div><div class="v">${fmt(rows.length)}</div><div class="h">${rows.length>=3000?'mostrando as 3.000 mais recentes':'com os filtros acima'}</div></div>
+      <div class="kpi"><div class="l">Criações</div><div class="v">${fmt(n('INSERT'))}</div></div><div class="kpi"><div class="l">Edições</div><div class="v">${fmt(n('UPDATE'))}</div></div>
+      <div class="kpi"><div class="l">Exclusões</div><div class="v">${fmt(n('DELETE'))}</div></div><div class="kpi"><div class="l">Pessoas diferentes</div><div class="v">${fmt(new Set(rows.map(r=>r.email||'')).size)}</div></div></div>
+    <div class="card c12"><div class="tbl-wrap" style="max-height:640px"><table class="aud"><thead><tr><th>Quando</th><th>Quem</th><th>Ação</th><th>Onde</th><th>Registro</th><th>Unidade</th><th>Detalhes</th></tr></thead><tbody>
+    ${rows.length?rows.map(r=>{ const [at,cl]=AUD_ACAO[r.acao]||[r.acao,'']; const l=link(r); return `<tr><td style="white-space:nowrap">${audQuando(r.quando)}</td><td>${nome(r.email)}</td><td><span class="pill ${cl}">${esc(at)}</span></td><td>${esc(AUD_TAB[r.tabela]||'—')}</td><td>${l?`<a href="${l}">${esc(r.resumo||'abrir')}</a>`:esc(r.resumo||'')}</td><td>${r.unidade_id?esc(uNome(+r.unidade_id)):''}</td><td>${det(r)}</td></tr>`; }).join(''):'<tr><td colspan="7" class="empty">Nenhuma atividade com esses filtros.</td></tr>'}
+    </tbody></table></div></div>
+    <div class="cs" style="margin-top:10px">O registro é feito pelo próprio banco de dados: toda criação, edição e exclusão fica gravada com o e-mail de quem fez, e ninguém consegue apagar ou alterar essas linhas pelo site. "Supabase / importação" são mudanças feitas direto no SQL Editor.</div>`;
+  $('#auXls').onclick=()=>{ const wb=XLSX.utils.book_new(); const ws=XLSX.utils.json_to_sheet(rows.map(r=>({Quando:audQuando(r.quando),'E-mail':r.email||'Supabase / importação',Ação:(AUD_ACAO[r.acao]||[r.acao])[0],Onde:AUD_TAB[r.tabela]||'',Registro:r.resumo||'',Unidade:r.unidade_id?uNome(+r.unidade_id):'',
+      Alterações:r.acao==='UPDATE'&&r.dados?Object.entries(r.dados).map(([k,v])=>`${AUD_CAMPO[k]||k}: ${v[0]??'vazio'} → ${v[1]??'vazio'}`).join(' | '):''})));
+    XLSX.utils.book_append_sheet(wb,ws,'Atividades'); XLSX.writeFile(wb,'SIGAC_atividades_'+F.de+'_a_'+F.ate+'.xlsx'); };
+}
+
+/* =====================================================================
+   ABERTURA, TELA INICIAL E TOUR
+   ===================================================================== */
+const INTRO={t0:performance.now(), saiu:false, fila:[]};
+function quandoAbrir(fn){ if(INTRO.saiu) fn(); else INTRO.fila.push(fn); }
+function introSai(rapido){
+  if(INTRO.saiu) return; INTRO.saiu=true;
+  const el=document.getElementById('intro');
+  const fim=()=>{ el&&el.remove(); document.body.classList.add('ready'); const f=INTRO.fila; INTRO.fila=[]; f.forEach(fn=>{ try{fn();}catch(e){console.error(e);} }); };
+  if(!el){ fim(); return; }
+  el.classList.add('out'); if(rapido) el.classList.add('fast'); setTimeout(fim, rapido?420:780);
+}
+function introPronto(){
+  const el=document.getElementById('intro'); if(!el||INTRO.saiu){ introSai(true); return; }
+  const espera=Math.max(0,1300-(performance.now()-INTRO.t0));
+  setTimeout(()=>{ if(INTRO.saiu) return; el.classList.add('go'); setTimeout(()=>introSai(false),720); }, espera);
+}
+(function(){ const el=document.getElementById('intro'); if(el){ el.onclick=()=>introSai(true); setTimeout(()=>introSai(true),12000); } else { INTRO.saiu=true; } })();
+
+function tourVisto(k){
+  const m=(S.user&&S.user.user_metadata&&S.user.user_metadata.sigac_tour)||{}; if(m[k]) return true;
+  try{ return localStorage.getItem('sigac_tour_'+(S.perfil&&S.perfil.email||'')+'_'+k)==='1'; }catch(e){ return false; }
+}
+async function marcarTour(k, v=true){
+  try{ const key='sigac_tour_'+(S.perfil&&S.perfil.email||'')+'_'+k; if(v) localStorage.setItem(key,'1'); else localStorage.removeItem(key); }catch(e){}
+  if(S.demo||!DB||!DB.sb) return;
+  try{ const m=Object.assign({}, (S.user&&S.user.user_metadata&&S.user.user_metadata.sigac_tour)||{}); m[k]=v; const {data}=await DB.sb.auth.updateUser({data:{sigac_tour:m}}); if(data&&data.user) S.user=data.user; }catch(e){}
+}
+function tourModal({kick='',titulo,texto,ok,nao,onOk,onNao}){
+  const d=document.createElement('div'); d.id='tourModal';
+  d.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><div style="display:flex;height:6px"><i style="flex:1;background:#00A9E0"></i><i style="flex:1;background:#84BD00"></i><i style="flex:1;background:#035F1D"></i><i style="flex:1;background:#0033A0"></i></div>
+    <div class="in">${kick?`<div class="kick">${kick}</div>`:`<div class="shield" style="width:58px;height:58px;margin:0 auto" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:28px;height:28px"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>`}
+    <h2>${titulo}</h2><p>${texto}</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="tbtn sec" id="tmNao">${nao}</button><button class="tbtn" id="tmOk">${ok}</button></div></div></div>`;
+  document.body.appendChild(d);
+  const close=()=>d.remove();
+  d.querySelector('#tmOk').onclick=()=>{ close(); onOk&&onOk(); };
+  d.querySelector('#tmNao').onclick=()=>{ close(); onNao&&onNao(); };
+  d.querySelector('#tmOk').focus();
+}
+function tour(passos, chave, aoFim){
+  const alvo=p=>[].concat(p.sel).flatMap(sel=>[...document.querySelectorAll(sel)]).map(e=>(e.matches('select,input')&&e.closest('label'))||e).filter(e=>e.getClientRects().length);
+  passos=passos.filter(p=>alvo(p).length);
+  if(!passos.length){ chave&&marcarTour(chave); return; }
+  S.tourOn=true; let i=0;
+  const blk=document.createElement('div'); blk.id='tourBlock';
+  const hole=document.createElementNS('http://www.w3.org/2000/svg','svg'); hole.id='tourMask'; let rings=[];
+  const tip=document.createElement('div'); tip.id='tourTip'; tip.setAttribute('role','dialog');
+  document.body.append(blk,hole,tip);
+  const fim=()=>{ blk.remove(); hole.remove(); tip.remove(); rings.forEach(r=>r.remove()); window.removeEventListener('resize',pos); document.removeEventListener('keydown',kd); S.tourOn=false; chave&&marcarTour(chave); aoFim&&aoFim(); };
+  const kd=e=>{ if(e.key==='Escape') fim(); if(e.key==='ArrowRight'&&i<passos.length-1){ i++; show(); } if(e.key==='ArrowLeft'&&i>0){ i--; show(); } };
+  function pos(){
+    const els=alvo(passos[i]); if(!els.length) return;
+    const pad=6, rs=els.map(e=>{ const b=e.getBoundingClientRect(); return {l:b.left-pad,t:b.top-pad,rr:b.right+pad,b:b.bottom+pad}; });
+    const r={l:Math.min(...rs.map(x=>x.l)),t:Math.min(...rs.map(x=>x.t)),rr:Math.max(...rs.map(x=>x.rr)),b:Math.max(...rs.map(x=>x.b))};
+    const W0=innerWidth,H0=innerHeight, rad=12;
+    const rr=(x)=>{ const w=x.rr-x.l,h=x.b-x.t,k=Math.min(rad,w/2,h/2); return `M${x.l+k},${x.t}H${x.rr-k}A${k},${k} 0 0 1 ${x.rr},${x.t+k}V${x.b-k}A${k},${k} 0 0 1 ${x.rr-k},${x.b}H${x.l+k}A${k},${k} 0 0 1 ${x.l},${x.b-k}V${x.t+k}A${k},${k} 0 0 1 ${x.l+k},${x.t}Z`; };
+    hole.setAttribute('viewBox',`0 0 ${W0} ${H0}`);
+    hole.innerHTML=`<path fill="rgba(0,18,51,.6)" fill-rule="evenodd" d="M0,0H${W0}V${H0}H0Z ${rs.map(rr).join(' ')}"/>`;
+    rings.forEach(x=>x.remove()); rings=rs.map(x=>{ const d=document.createElement('div'); d.className='tourRing'; Object.assign(d.style,{left:x.l+'px',top:x.t+'px',width:(x.rr-x.l)+'px',height:(x.b-x.t)+'px'}); document.body.appendChild(d); return d; });
+    const W=innerWidth,H=innerHeight,tw=Math.min(370,W-24),th=tip.offsetHeight; let x,y;
+    if(passos[i].lado==='dir' && r.rr+14+tw<W){ x=r.rr+14; y=Math.max(12,Math.min(H-th-12,r.t)); }
+    else if(r.b+14+th<H){ y=r.b+14; x=r.l; } else if(r.t-14-th>0){ y=r.t-14-th; x=r.l; }
+    else { y=Math.max(12,H-th-12); x=r.l; }
+    x=Math.max(12,Math.min(W-tw-12,x));
+    tip.style.left=x+'px'; tip.style.top=y+'px';
+  }
+  function show(){
+    const p=passos[i], n=passos.length, ult=i===n-1;
+    tip.setAttribute('aria-label',p.t);
+    tip.innerHTML=`<div class="n">Passo ${i+1} de ${n}</div><h4>${p.t}</h4><p>${p.html}</p><div class="bt"><button class="tbtn lnk" data-a="x">${ult?'Fechar':'Pular tour'}</button><span style="display:flex;gap:8px">${i?'<button class="tbtn sec" data-a="p">Voltar</button>':''}<button class="tbtn" data-a="n">${ult?'Concluir':'Próximo'}</button></span></div>`;
+    tip.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{ const a=b.dataset.a; if(a==='x'||(a==='n'&&ult)) fim(); else { i+=a==='n'?1:-1; show(); } });
+    const els=alvo(p); const r0=els[0].getBoundingClientRect();
+    if(!passos[i].fixo && (r0.top<70||r0.bottom>innerHeight-180)) els[0].scrollIntoView({block:'center'});
+    requestAnimationFrame(()=>{ pos(); tip.style.animation='none'; void tip.offsetWidth; tip.style.animation=''; tip.querySelector('[data-a="n"]').focus({preventScroll:true}); });
+  }
+  window.addEventListener('resize',pos); document.addEventListener('keydown',kd); show();
+}
+function tourInicio(){
+  tour([
+    {sel:'#hTiles',t:'Telas principais',html:'O <b>Panorama geral</b> compara as unidades. <b>Por unidade</b> mostra os números de cada fábrica, e em <b>Registros</b> você encontra tudo o que já foi lançado.'},
+    {sel:'#hReg',t:'Registrar',html:'Aqui você lança um <b>acidente</b>, um <b>near miss / incidente</b> ou um <b>caso suspeito</b>. Cada um abre o seu formulário.'},
+    {sel:'#hChips',t:'Outras telas',html:'Indicadores 12 MR, análises, o relatório do mês e o <b>Modo TV</b>, para deixar o painel passando na TV da fábrica.'},
+    {sel:'#hDsa',t:'Dias sem acidente',html:'Conta os dias desde o último acidente <b>com afastamento</b>. Zera sozinho quando um novo é registrado.'},
+    {sel:'#hFoot',t:'Pronto!',html:'Ao abrir o <b>Panorama geral</b>, o tour continua explicando os filtros e a diferença entre a visão corporativa e a real. Para rever este tour, use <b>Ver tutorial</b> aqui embaixo.'}
+  ],'inicio');
+}
+function tourGeral(){
+  tour([
+    {sel:'.filters .vis',t:'Visão rápida',html:'<b>Visão corporativa</b> (padrão): o número do reporte da Mauser (Fr0t/Fr1t). Conta só acidentes <b>reportados</b>, <b>sem trajeto</b> e de <b>funcionários próprios</b>.<br><br><b>Visão real</b>: tudo o que aconteceu, inclusive não reportados, temporários e terceiros. O trajeto fica à parte nas duas.<br><br><b>Limpar filtros</b> volta ao padrão.'},
+    {sel:['#fAno','#aMesDe','#aMesAte','#aUni'],t:'Período e unidade',html:'Escolha o <b>ano</b>, o intervalo de meses (<b>Mês de</b> / <b>Mês até</b>) e a <b>unidade</b>. Em "Todas", os números somam as unidades que você pode ver.'},
+    {sel:['#fEst','#fCls','#fVin'],t:'O que entra na conta',html:'<b>Estatística</b>: só os reportados, todos, ou só os não reportados.<br><b>Classificação</b>: sem trajeto, todas, ou um tipo específico.<br><b>Vínculo</b>: só próprios, com ou sem temporários e terceiros.'},
+    {sel:'details.adv > summary',t:'Mais filtros',html:'Abre filtros extras: afastamento, reclassificados, turno, área, local, tipo de acidente, natureza da lesão, parte do corpo, agente causador e nº da AAT. Quando algum está ligado, aparece um aviso com quantos.'},
+    {sel:'.kpis .kpi.hero',t:'Total de acidentes',html:'É o número principal, seguindo os filtros acima. <b>Passe o mouse</b> em qualquer número para ver quais registros ele conta, ou <b>clique</b> para abrir a lista com a AAT de cada um.'},
+    {sel:['.kpi[data-k="traj"]','.kpi[data-k="nm"]','.kpi[data-k="tmp"]','.kpi[data-k="nrep"]','.kpi[data-k="cs"]'],t:'Fora do total',html:'Trajeto, near miss, temporários, não reportados e casos suspeitos aparecem para <b>acompanhamento</b>, mas <b>não somam</b> no total de acidentes.'},
+    {sel:'#side',t:'Menu',lado:'dir',fixo:true,html:'O menu leva às outras telas. Use o ☰ para abrir ou recolher. Para voltar à tela inicial, clique em <b>Início</b>.'}
+  ],'geral');
+}
+function viewInicio(){
+  const p=S.perfil||{}; const nome=(p.nome||p.email||'').split(/[\s@]/)[0];
+  const h=new Date().getHours(); const sd=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
+  let data=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); data=data.charAt(0).toUpperCase()+data.slice(1);
+  const dsa=diasSemAcidente(null);
+  const pn={admin:'Administrador',gestor:'Gestor',unidade:(p.unidades||[]).map(uNome).join(', ')}[p.papel]||'';
+  const I=k=>ICON[k].replace('<svg ','<svg aria-hidden="true" ');
+  $('#content').innerHTML=`<div class="home-w">
+    <div class="home-strip" aria-hidden="true"><i style="background:#00A9E0"></i><i style="background:#84BD00"></i><i style="background:#035F1D"></i><i style="background:#0033A0"></i></div>
+    <header class="home-h ani" style="--d:.05s"><div class="home-b"><div class="shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div><div><b>SIGAC</b><small>Sistema de Gestão de Acidentes</small></div></div>${$('.mlogo')?$('.mlogo').outerHTML:''}</header>
+    <main class="home-m">
+      <section class="home-hi"><div class="ani" style="--d:.15s"><div class="d">${esc(data)}</div><h1>${sd}${nome?', '+esc(nome):''}</h1><p>O que você quer fazer hoje?</p></div>
+        <div class="home-dsa ani" id="hDsa" style="--d:.3s"><b>${dsa?fmt(dsa.dias):'—'}</b><span>dias sem acidente<br>com afastamento</span></div></section>
+      <section class="home-g ani" id="hTiles" style="--d:.35s" aria-label="Telas principais">
+        <a class="tile pri" href="#geral">${I('geral')}<div><b>Panorama geral</b><small>${seeAll()?'Comparativo entre as unidades':'Visão geral das suas unidades'}</small></div></a>
+        <a class="tile" href="#unidade">${I('unidade')}<div><b>Por unidade</b><small>Indicadores de cada fábrica</small></div></a>
+        <a class="tile" href="#registros">${I('registros')}<div><b>Registros</b><small>Acidentes, near miss e casos suspeitos</small></div></a>
+      </section>
+      ${canEdit()?`<section class="home-sec ani" id="hReg" style="--d:.5s" aria-label="Registrar"><h2>Registrar</h2><div class="home-g">
+        <a class="rtile" href="#novo" style="--c:#f47230;--ci:#C2410C">${I('novo')}Acidente</a>
+        <a class="rtile" href="#ocorrencia" style="--c:#f2a600;--ci:#A16207">${I('ocorrencia')}Near miss / incidente</a>
+        <a class="rtile" href="#suspeito" style="--c:#00A9E0;--ci:#0077A3">${I('suspeito')}Caso suspeito</a></div></section>`:''}
+      <nav class="chips ani" id="hChips" style="--d:.62s" aria-label="Outras telas"><a href="#indicadores">Indicadores 12 MR</a><a href="#analises">Análises</a><a href="#relatorio">Relatório do mês</a><a href="#tv">Modo TV</a><a href="#hht">HHT mensal</a>${isAdmin()?'<a href="#admin">Unidades e usuários</a><a href="#auditoria">Registro de atividades</a>':''}</nav>
+    </main>
+    <footer class="home-f ani" id="hFoot" style="--d:.72s"><span>Conectado como <b style="color:var(--text)">${esc(p.nome||p.email||'')}</b>${pn?' · '+esc(pn):''}</span><span class="acts"><button type="button" id="hTour">Ver tutorial</button><button type="button" id="hSair">Sair / trocar usuário</button></span></footer>
+  </div>`;
+  $('#hTour').onclick=()=>{ marcarTour('geral',false); tourInicio(); };
+  $('#hSair').onclick=async()=>{ await DB.logout(); location.hash=''; location.reload(); };
+  if(!tourVisto('inicio') && !S.tourOn) quandoAbrir(()=>setTimeout(()=>{ if(location.hash!=='#inicio'||S.tourOn||document.getElementById('tourModal')) return;
+    tourModal({titulo:'Bem-vindo ao SIGAC!',texto:'É sua primeira vez aqui. Quer um tour rápido, de menos de 1 minuto, para conhecer as telas?',ok:'Começar tour',nao:'Agora não',
+      onOk:()=>tourInicio(), onNao:()=>{ marcarTour('inicio'); marcarTour('geral'); }}); },500));
+}
+
 /* =====================================================================
    INICIALIZAÇÃO
    ===================================================================== */
@@ -1787,7 +2091,7 @@ async function entrar(user){
   S.user=user;
   S.perfil = await DB.perfil(user.email);
   if(!S.perfil){ $('#loginView').classList.remove('hidden'); $('#appView').classList.add('hidden');
-    $('#lgErr').textContent='Seu e-mail não está cadastrado no sistema. Peça acesso ao administrador.'; await DB.logout?.(); return; }
+    $('#lgErr').textContent='Seu e-mail não está cadastrado no sistema. Peça acesso ao administrador.'; await DB.logout?.(); introPronto(); return; }
   S.perfil.email = S.perfil.email || user.email;
   try{ S.perfil.unidades = await DB.minhasUnidades(S.perfil.email); S.puErro=null; }catch(e){ S.perfil.unidades=[]; S.puErro=e; }
   if(S.perfil.unidade_id && !S.perfil.unidades.includes(S.perfil.unidade_id)) S.perfil.unidades.unshift(S.perfil.unidade_id);
@@ -1801,7 +2105,10 @@ async function entrar(user){
     $('#verComo').onchange=e=>DB.verComo(e.target.value);
     $('#demoReset').onclick=()=>{ try{localStorage.removeItem('sigac_demo_v1');}catch(e){} location.reload(); };
   }
+  try{ if(!sessionStorage.getItem('sigac_ev_login')){ sessionStorage.setItem('sigac_ev_login','1'); DB.evento&&DB.evento('LOGIN','Abriu o sistema'); } }catch(e){}
+  if(!/^#tv/.test(location.hash)) history.replaceState(null,'','#inicio');
   window.onhashchange = route; route();
+  introPronto();
 }
 async function init(){
   $('#menuBtn').onclick=()=>$('#side').classList.toggle('open');
@@ -1809,8 +2116,8 @@ async function init(){
   let nm='1'; try{ nm=localStorage.getItem('sigac_navmin') ?? '1'; }catch(e){}
   setMin(nm==='1');
   $('#navTog').onclick=()=>setMin(!document.body.classList.contains('navmin'));
-  if(window.DEMO_DATA && (!window.SUPABASE_URL || /demo/.test(location.search))){ S.demo=true; DB=demoDB(); return entrar(await DB.session()); }
-  if(!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY){ $('#setupView').classList.remove('hidden'); return; }
+  if(window.DEMO_DATA && (!window.SUPABASE_URL || /demo/.test(location.search))){ S.demo=true; DB=demoAuditar(demoDB()); return entrar(await DB.session()); }
+  if(!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY){ $('#setupView').classList.remove('hidden'); introPronto(); return; }
   DB = supaDB();
   // link de redefinição de senha
   DB.sb.auth.onAuthStateChange(async (ev)=>{ if(ev==='PASSWORD_RECOVERY'){ const p=prompt('Digite a nova senha (mínimo 6 caracteres):'); if(p){ try{ await DB.setPassword(p); alert('Senha alterada.'); }catch(e){ alert(errMsg(e)); } } } });
@@ -1820,10 +2127,10 @@ async function init(){
   $('#lgForgot').onclick=async ev=>{ ev.preventDefault(); const e=$('#lgEmail').value.trim(); if(!e){ $('#lgErr').textContent='Digite seu e-mail acima primeiro.'; return; }
     try{ await DB.forgot(e); $('#lgErr').textContent=''; toast('Enviamos um link de redefinição para '+e); }catch(er){ $('#lgErr').textContent=errMsg(er); } };
   const u = await DB.session();
-  if(u) entrar(u).catch(e=>{ toast(errMsg(e),true); $('#loginView').classList.remove('hidden'); });
-  else $('#loginView').classList.remove('hidden');
+  if(u) entrar(u).catch(e=>{ toast(errMsg(e),true); $('#loginView').classList.remove('hidden'); introPronto(); });
+  else { $('#loginView').classList.remove('hidden'); introPronto(); }
 }
-init().catch(e=>{ console.error(e); document.body.insertAdjacentHTML('beforeend',`<div class="toast show bad">${esc(errMsg(e))}</div>`); });
+init().catch(e=>{ console.error(e); introSai(true); document.body.insertAdjacentHTML('beforeend',`<div class="toast show bad">${esc(errMsg(e))}</div>`); });
 </script>
 </body>
 </html>

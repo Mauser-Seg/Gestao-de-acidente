@@ -277,6 +277,10 @@ table.aud .pill{background:#E8EEF5;color:#0B2A5C}table.aud .pill.ok{background:v
 table.aud details summary{cursor:pointer;color:var(--brand-2);font-weight:600}
 .tbtn{font:inherit;font-size:15px;font-weight:600;border:0;border-radius:10px;padding:10px 18px;cursor:pointer;min-height:44px;background:var(--brand-2);color:#fff}
 .tbtn.sec{background:#E8EEF5;color:var(--brand-2)}.tbtn.lnk{background:none;color:var(--text-2);padding:8px 0;font-size:14px}
+#pwModal{position:fixed;inset:0;z-index:1700;background:rgba(0,18,51,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+#pwModal .box{width:100%;max-width:440px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+#pwModal .in .f{margin-bottom:10px}.lnkbtn{font:inherit;font-size:14px;font-weight:600;color:var(--brand-2);background:none;border:0;padding:0 0 0 6px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#pwModal .in{padding:24px 26px}#pwModal h2{margin:4px 0 6px;font-size:24px;color:var(--brand)}#pwModal p{margin:0 0 14px;font-size:15px;line-height:1.5;color:#3D4B5C}
 #tourModal{position:fixed;inset:0;z-index:1600;background:rgba(0,18,51,.55);display:flex;align-items:center;justify-content:center;padding:20px}
 #tourModal .box{width:100%;max-width:460px;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:tPop .3s ease-out both;text-align:center}
 #tourModal .in{padding:26px 26px 24px}#tourModal h2{margin:14px 0 6px;font-size:25px;color:var(--brand)}#tourModal p{margin:0 0 20px;font-size:16px;line-height:1.5;color:#3D4B5C}
@@ -347,6 +351,18 @@ table.aud details summary{cursor:pointer;color:var(--brand-2);font-weight:600}
     <button class="btn pri" type="submit" id="lgBtn">Entrar</button>
     <div class="err" id="lgErr"></div>
     <div style="text-align:center;margin-top:6px"><a href="#" id="lgForgot" style="font-size:12.5px">Esqueci minha senha</a></div>
+  </form>
+  <form class="box hidden" id="rsForm" autocomplete="off">
+    <div class="shield" style="width:52px;height:52px;margin-bottom:6px"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>
+    <h2>Trocar senha</h2>
+    <p id="rsInfo">Enviamos um e-mail com um código. Digite o código e a nova senha.</p>
+    <label class="f"><span>E-mail</span><input type="email" id="rsEmail" required autocomplete="username"></label>
+    <label class="f"><span>Código do e-mail</span><input id="rsCode" required inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="ex.: 123456"></label>
+    <label class="f"><span>Nova senha (mínimo 6 caracteres)</span><input type="password" id="rsPass" required minlength="6" autocomplete="new-password"></label>
+    <label class="f"><span>Repita a nova senha</span><input type="password" id="rsPass2" required minlength="6" autocomplete="new-password"></label>
+    <button class="btn pri" type="submit" id="rsBtn">Trocar senha e entrar</button>
+    <div class="err" id="rsErr"></div>
+    <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:12.5px"><a href="#" id="rsResend">Reenviar código</a><a href="#" id="rsBack">Voltar ao login</a></div>
   </form>
 </div>
 
@@ -446,7 +462,9 @@ function supaDB(){
     async session(){ const {data} = await sb.auth.getSession(); return data.session?.user || null; },
     async login(e,p){ const r = await sb.auth.signInWithPassword({email:e,password:p}); if(r.error) throw r.error; return r.data.user; },
     async forgot(e){ const r = await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname}); if(r.error) throw r.error; },
-    async setPassword(p){ const r = await sb.auth.updateUser({password:p}); if(r.error) throw r.error; },
+    async setPassword(p,data){ const r = await sb.auth.updateUser(data?{password:p,data}:{password:p}); if(r.error) throw r.error; return r.data&&r.data.user; },
+    async setMeta(data){ const r = await sb.auth.updateUser({data}); if(r.error) throw r.error; return r.data.user; },
+    async verifyRecovery(email,token){ const r = await sb.auth.verifyOtp({email,token,type:'recovery'}); if(r.error) throw r.error; return r.data.user; },
     async logout(){ await sb.auth.signOut(); },
     async perfil(email){ return chk(await sb.from('perfis').select('*').ilike('email',email).maybeSingle()); },
     async minhasUnidades(email){ const r=await sb.from('perfil_unidades').select('unidade_id').ilike('email',email); if(r.error) throw r.error; return r.data.map(x=>x.unidade_id); },
@@ -733,6 +751,7 @@ function renderNav(){
     `<a href="#${k}" class="${k===cur?'on':''}" title="${r.t}">${ICON[k]}<span class="lb">${r.t}</span></a>`).join('');
   const pn = {admin:'Administrador',gestor:'Gestor (todas as unidades)',unidade:(S.perfil.unidades.length>1?'Unidades ':'Unidade ')+S.perfil.unidades.map(uNome).join(', ')}[S.perfil.papel];
   $('#me').innerHTML = `<div class="who"><b>${esc(S.perfil.nome||S.perfil.email)}</b><span class="role">${esc(pn)}</span></div><button id="btnSair" title="Sair"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg><span class="lb">Sair</span></button>`;
+  if(!S.demo){ $('#me').insertAdjacentHTML('beforeend',`<button id="btnSenha" title="Trocar minha senha" style="margin-top:6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></svg><span class="lb">Trocar senha</span></button>`); $('#btnSenha').onclick=()=>pedirNovaSenha(false); }
   $('#btnSair').onclick = async()=>{ await DB.logout(); location.hash=''; location.reload(); };
 }
 function route(){
@@ -862,7 +881,7 @@ function viewGeral(){
       <div class="card c6"><h3>Parte do corpo atingida</h3><div class="cs">${per}</div><div class="chart"><canvas id="cParte"></canvas></div></div>
     </div>`;
   bindFilters(viewGeral); bindKset();
-  if(!tourVisto('geral') && !S.tourOn && !document.getElementById('tourModal')) quandoAbrir(()=>setTimeout(()=>{ if(!/^#geral/.test(location.hash)||S.tourOn||document.getElementById('tourModal')) return;
+  if(!tourVisto('geral') && !S.tourOn && !senhaProvisoria() && !document.getElementById('tourModal')) quandoAbrir(()=>setTimeout(()=>{ if(!/^#geral/.test(location.hash)||S.tourOn||document.getElementById('tourModal')) return;
     tourModal({kick:'Parte 2 do tour',titulo:'Entendendo o Panorama geral',texto:'Vamos ver o que cada filtro faz e por que a visão corporativa é diferente da visão real.',ok:'Continuar tour',nao:'Agora não',onOk:()=>tourGeral(),onNao:()=>marcarTour('geral')}); },600));
   document.querySelectorAll('[data-u]').forEach(a=>a.onclick=()=>{S.f.unidade=a.dataset.u;});
   stackAfast('cU', porU.map(p=>p.u.nome), porU.map(p=>p.r), {horizontal:true});
@@ -1944,6 +1963,52 @@ async function viewAuditoria(){
     XLSX.utils.book_append_sheet(wb,ws,'Atividades'); XLSX.writeFile(wb,'SIGAC_atividades_'+F.de+'_a_'+F.ate+'.xlsx'); };
 }
 
+
+
+function apelido(){ return (S.user&&S.user.user_metadata&&S.user.user_metadata.apelido)||''; }
+function pedirApelido(){
+  if(document.getElementById('pwModal')) return;
+  const d=document.createElement('div'); d.id='pwModal';
+  d.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="Como quer ser chamado"><div style="display:flex;height:6px"><i style="flex:1;background:#00A9E0"></i><i style="flex:1;background:#84BD00"></i><i style="flex:1;background:#035F1D"></i><i style="flex:1;background:#0033A0"></i></div>
+    <form class="in" id="apForm" style="text-align:left"><h2 style="text-align:center">Como você quer ser chamado(a)?</h2><p style="text-align:center">É o nome que aparece na saudação da tela inicial.</p>
+      <label class="f"><span>Nome</span><input id="apNome" maxlength="40" required value="${esc(apelido()||((S.perfil&&S.perfil.nome)||'').split(/[\s(]/)[0])}" placeholder="ex.: Ana, Seu João" autocomplete="nickname"></label>
+      <div class="err" id="apErr" style="color:var(--bad);min-height:18px;font-size:13px"></div>
+      <div style="display:flex;gap:10px;justify-content:space-between;margin-top:8px"><button type="button" class="tbtn sec" id="apCancel">Cancelar</button><button class="tbtn" id="apOk">Salvar</button></div></form></div>`;
+  document.body.appendChild(d); $('#apNome').focus(); $('#apNome').select();
+  $('#apCancel').onclick=()=>d.remove();
+  $('#apForm').onsubmit=async ev=>{ ev.preventDefault(); const v=$('#apNome').value.trim().slice(0,40); if(!v) return;
+    try{ if(S.demo||!DB.setMeta){ S.user=Object.assign({},S.user||{}); S.user.user_metadata=Object.assign({},S.user.user_metadata||{},{apelido:v}); }
+         else { S.user=await DB.setMeta({apelido:v}); }
+         d.remove(); toast('Pronto!'); if(location.hash==='#inicio') route(); }
+    catch(e){ $('#apErr').textContent=errMsg(e); } };
+}
+/* ---------- senha: o administrador cria com uma senha provisória; no 1º acesso a pessoa escolhe a dela ---------- */
+function senhaProvisoria(){ return !S.demo && S.user && !(S.user.user_metadata&&S.user.user_metadata.senha_definida); }
+function pedirNovaSenha(obrig){
+  if(document.getElementById('pwModal')) return;
+  const d=document.createElement('div'); d.id='pwModal'; d.className='tourModalLike';
+  d.innerHTML=`<div class="box" role="dialog" aria-modal="true" aria-label="Criar senha"><div style="display:flex;height:6px"><i style="flex:1;background:#00A9E0"></i><i style="flex:1;background:#84BD00"></i><i style="flex:1;background:#035F1D"></i><i style="flex:1;background:#0033A0"></i></div>
+    <form class="in" id="pwForm" style="text-align:left">
+      <h2 style="text-align:center">${obrig?'Crie a sua senha':'Trocar minha senha'}</h2>
+      <p style="text-align:center">${obrig?'Você entrou com uma senha provisória. Escolha agora uma senha só sua para os próximos acessos.':'Escolha a nova senha. Ela passa a valer no próximo acesso.'}</p>
+      ${obrig?`<label class="f"><span>Como você quer ser chamado(a)?</span><input id="pwNome" maxlength="40" value="${esc(apelido()||((S.perfil&&S.perfil.nome)||'').split(/[\s(]/)[0])}" placeholder="ex.: Ana, Seu João" autocomplete="nickname"></label>`:''}
+      <label class="f"><span>Nova senha (mínimo 6 caracteres)</span><input type="password" id="pw1" required minlength="6" autocomplete="new-password"></label>
+      <label class="f"><span>Repita a nova senha</span><input type="password" id="pw2" required minlength="6" autocomplete="new-password"></label>
+      <div class="err" id="pwErr" style="color:var(--bad);min-height:18px;font-size:13px"></div>
+      <div style="display:flex;gap:10px;justify-content:${obrig?'center':'space-between'};margin-top:8px">${obrig?'':'<button type="button" class="tbtn sec" id="pwCancel">Cancelar</button>'}<button class="tbtn" id="pwOk">Salvar senha</button></div>
+    </form></div>`;
+  document.body.appendChild(d); ($('#pwNome')||$('#pw1')).focus();
+  if(!obrig) $('#pwCancel').onclick=()=>d.remove();
+  $('#pwForm').onsubmit=async ev=>{ ev.preventDefault(); const a=$('#pw1').value, b=$('#pw2').value; $('#pwErr').textContent='';
+    if(a!==b){ $('#pwErr').textContent='As duas senhas não são iguais.'; return; }
+    if(a.length<6){ $('#pwErr').textContent='A senha precisa ter pelo menos 6 caracteres.'; return; }
+    $('#pwOk').disabled=true;
+    const meta={senha_definida:true}; if($('#pwNome')&&$('#pwNome').value.trim()) meta.apelido=$('#pwNome').value.trim().slice(0,40);
+    try{ const u=await DB.setPassword(a,meta); if(u) S.user=u; d.remove(); toast('Senha salva'); if(obrig) route(); }
+    catch(e){ $('#pwErr').textContent=/same|different/i.test(e.message||'')?'A nova senha precisa ser diferente da provisória.':errMsg(e); }
+    if($('#pwOk')) $('#pwOk').disabled=false; };
+}
+
 /* =====================================================================
    ABERTURA, TELA INICIAL E TOUR
    ===================================================================== */
@@ -2042,7 +2107,7 @@ function tourGeral(){
   ],'geral');
 }
 function viewInicio(){
-  const p=S.perfil||{}; const nome=(p.nome||p.email||'').split(/[\s@]/)[0];
+  const p=S.perfil||{}; const ap=apelido(); const nome=ap||(p.nome||p.email||'').split(/[\s@(]/)[0];
   const h=new Date().getHours(); const sd=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
   let data=new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}); data=data.charAt(0).toUpperCase()+data.slice(1);
   const dsa=diasSemAcidente(null);
@@ -2052,7 +2117,7 @@ function viewInicio(){
     <div class="home-strip" aria-hidden="true"><i style="background:#00A9E0"></i><i style="background:#84BD00"></i><i style="background:#035F1D"></i><i style="background:#0033A0"></i></div>
     <header class="home-h ani" style="--d:.05s"><div class="home-b"><div class="shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div><div><b>SIGAC</b><small>Sistema de Gestão de Acidentes</small></div></div>${$('.mlogo')?$('.mlogo').outerHTML:''}</header>
     <main class="home-m">
-      <section class="home-hi"><div class="ani" style="--d:.15s"><div class="d">${esc(data)}</div><h1>${sd}${nome?', '+esc(nome):''}</h1><p>O que você quer fazer hoje?</p></div>
+      <section class="home-hi"><div class="ani" style="--d:.15s"><div class="d">${esc(data)}</div><h1>${sd}${nome?', '+esc(nome):''}</h1><p>O que você quer fazer hoje? <button type="button" id="hNome" class="lnkbtn">${ap?'Mudar como sou chamado(a)':'Como você quer ser chamado(a)?'}</button></p></div>
         <div class="home-dsa ani" id="hDsa" style="--d:.3s"><b>${dsa?fmt(dsa.dias):'—'}</b><span>dias sem acidente<br>com afastamento</span></div></section>
       <section class="home-g ani" id="hTiles" style="--d:.35s" aria-label="Telas principais">
         <a class="tile pri" href="#geral">${I('geral')}<div><b>Panorama geral</b><small>${seeAll()?'Comparativo entre as unidades':'Visão geral das suas unidades'}</small></div></a>
@@ -2065,11 +2130,13 @@ function viewInicio(){
         <a class="rtile" href="#suspeito" style="--c:#00A9E0;--ci:#0077A3">${I('suspeito')}Caso suspeito</a></div></section>`:''}
       <nav class="chips ani" id="hChips" style="--d:.62s" aria-label="Outras telas"><a href="#indicadores">Indicadores 12 MR</a><a href="#analises">Análises</a><a href="#relatorio">Relatório do mês</a><a href="#tv">Modo TV</a><a href="#hht">HHT mensal</a>${isAdmin()?'<a href="#admin">Unidades e usuários</a><a href="#auditoria">Registro de atividades</a>':''}</nav>
     </main>
-    <footer class="home-f ani" id="hFoot" style="--d:.72s"><span>Conectado como <b style="color:var(--text)">${esc(p.nome||p.email||'')}</b>${pn?' · '+esc(pn):''}</span><span class="acts"><button type="button" id="hTour">Ver tutorial</button><button type="button" id="hSair">Sair / trocar usuário</button></span></footer>
+    <footer class="home-f ani" id="hFoot" style="--d:.72s"><span>Conectado como <b style="color:var(--text)">${esc(p.nome||p.email||'')}</b>${pn?' · '+esc(pn):''}</span><span class="acts"><button type="button" id="hTour">Ver tutorial</button>${S.demo?'':'<button type="button" id="hSenha">Trocar senha</button>'}<button type="button" id="hSair">Sair / trocar usuário</button></span></footer>
   </div>`;
   $('#hTour').onclick=()=>{ marcarTour('geral',false); tourInicio(); };
+  if($('#hSenha')) $('#hSenha').onclick=()=>pedirNovaSenha(false);
+  $('#hNome').onclick=()=>pedirApelido();
   $('#hSair').onclick=async()=>{ await DB.logout(); location.hash=''; location.reload(); };
-  if(!tourVisto('inicio') && !S.tourOn) quandoAbrir(()=>setTimeout(()=>{ if(location.hash!=='#inicio'||S.tourOn||document.getElementById('tourModal')) return;
+  if(!tourVisto('inicio') && !S.tourOn && !senhaProvisoria()) quandoAbrir(()=>setTimeout(()=>{ if(location.hash!=='#inicio'||S.tourOn||document.getElementById('tourModal')) return;
     tourModal({titulo:'Bem-vindo ao SIGAC!',texto:'É sua primeira vez aqui. Quer um tour rápido, de menos de 1 minuto, para conhecer as telas?',ok:'Começar tour',nao:'Agora não',
       onOk:()=>tourInicio(), onNao:()=>{ marcarTour('inicio'); marcarTour('geral'); }}); },500));
 }
@@ -2109,6 +2176,7 @@ async function entrar(user){
   if(!/^#tv/.test(location.hash)) history.replaceState(null,'','#inicio');
   window.onhashchange = route; route();
   introPronto();
+  if(senhaProvisoria()) quandoAbrir(()=>pedirNovaSenha(true));
 }
 async function init(){
   $('#menuBtn').onclick=()=>$('#side').classList.toggle('open');
@@ -2120,12 +2188,27 @@ async function init(){
   if(!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY){ $('#setupView').classList.remove('hidden'); introPronto(); return; }
   DB = supaDB();
   // link de redefinição de senha
-  DB.sb.auth.onAuthStateChange(async (ev)=>{ if(ev==='PASSWORD_RECOVERY'){ const p=prompt('Digite a nova senha (mínimo 6 caracteres):'); if(p){ try{ await DB.setPassword(p); alert('Senha alterada.'); }catch(e){ alert(errMsg(e)); } } } });
+  DB.sb.auth.onAuthStateChange(async (ev)=>{ if(ev==='PASSWORD_RECOVERY'){ const p=prompt('Digite a nova senha (mínimo 6 caracteres):'); if(p){ try{ await DB.setPassword(p,{senha_definida:true}); alert('Senha alterada.'); }catch(e){ alert(errMsg(e)); } } } });
   $('#loginForm').onsubmit=async ev=>{ ev.preventDefault(); $('#lgErr').textContent=''; $('#lgBtn').disabled=true;
     try{ await entrar(await DB.login($('#lgEmail').value.trim(), $('#lgPass').value)); }catch(e){ $('#lgErr').textContent=errMsg(e); }
     $('#lgBtn').disabled=false; };
+  const mostraReset=(email,info)=>{ $('#loginForm').classList.add('hidden'); $('#rsForm').classList.remove('hidden'); $('#rsEmail').value=email||''; if(info) $('#rsInfo').textContent=info; $('#rsErr').textContent=''; (email?$('#rsCode'):$('#rsEmail')).focus(); };
+  const mostraLogin=()=>{ $('#rsForm').classList.add('hidden'); $('#loginForm').classList.remove('hidden'); };
   $('#lgForgot').onclick=async ev=>{ ev.preventDefault(); const e=$('#lgEmail').value.trim(); if(!e){ $('#lgErr').textContent='Digite seu e-mail acima primeiro.'; return; }
-    try{ await DB.forgot(e); $('#lgErr').textContent=''; toast('Enviamos um link de redefinição para '+e); }catch(er){ $('#lgErr').textContent=errMsg(er); } };
+    try{ await DB.forgot(e); $('#lgErr').textContent=''; mostraReset(e,'Enviamos um e-mail para '+e+'. Digite o código que veio nele e escolha a nova senha. (Se o e-mail tiver só um link, pode clicar nele também.)'); }catch(er){ $('#lgErr').textContent=errMsg(er); } };
+  $('#rsBack').onclick=ev=>{ ev.preventDefault(); mostraLogin(); };
+  $('#rsResend').onclick=async ev=>{ ev.preventDefault(); const e=$('#rsEmail').value.trim(); if(!e){ $('#rsErr').textContent='Digite o e-mail.'; return; }
+    try{ await DB.forgot(e); $('#rsErr').textContent=''; toast('Código reenviado para '+e+'. Use sempre o e-mail mais recente.'); }catch(er){ $('#rsErr').textContent=errMsg(er); } };
+  $('#rsForm').onsubmit=async ev=>{ ev.preventDefault(); const e=$('#rsEmail').value.trim(), c=$('#rsCode').value.replace(/\s/g,''), p1=$('#rsPass').value, p2=$('#rsPass2').value;
+    $('#rsErr').textContent=''; if(p1!==p2){ $('#rsErr').textContent='As duas senhas não são iguais.'; return; } if(p1.length<6){ $('#rsErr').textContent='A senha precisa ter pelo menos 6 caracteres.'; return; }
+    $('#rsBtn').disabled=true;
+    try{ const u0=await DB.verifyRecovery(e,c); const u=(await DB.setPassword(p1,{senha_definida:true}))||u0; toast('Senha alterada.'); $('#rsForm').classList.add('hidden'); await entrar(u); }
+    catch(er){ $('#rsErr').textContent=/expired|invalid/i.test(er.message||'')?'Código inválido ou vencido. Clique em "Reenviar código" e use o do e-mail mais recente.':errMsg(er); }
+    $('#rsBtn').disabled=false; };
+  // link do e-mail que já venceu ou foi usado: o Supabase volta com #error=... na barra de endereço
+  if(/error_code=|error=access_denied/.test(location.hash)){ const h=new URLSearchParams(location.hash.slice(1)); const code=h.get('error_code')||'';
+    history.replaceState(null,'',location.pathname+location.search);
+    setTimeout(()=>{ mostraReset('', code==='otp_expired'?'O link do e-mail venceu ou já foi usado (às vezes o antivírus do e-mail "clica" nele antes de você). Peça um novo código abaixo: digite seu e-mail e clique em "Reenviar código".':'Não foi possível usar o link do e-mail. Peça um novo código: digite seu e-mail e clique em "Reenviar código".'); $('#loginView').classList.remove('hidden'); },0); }
   const u = await DB.session();
   if(u) entrar(u).catch(e=>{ toast(errMsg(e),true); $('#loginView').classList.remove('hidden'); introPronto(); });
   else { $('#loginView').classList.remove('hidden'); introPronto(); }

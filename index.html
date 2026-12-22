@@ -84,6 +84,17 @@ input,select,textarea{border:1px solid var(--line-2);border-radius:8px;padding:8
 input:focus,select:focus,textarea:focus{border-color:var(--s1);box-shadow:0 0 0 3px rgba(0,51,160,.15)}
 textarea{min-height:76px;resize:vertical}
 .btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+/* transições suaves */
+.btn,.tbtn,.tabs a,.side nav a,.tile,.kpi.clk,.chip{transition:background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease}
+.btn:active,.tbtn:active,.tile:active,.kpi.clk:active,.chip:active{transform:scale(.97)}
+.content.pg-in{animation:pgIn .34s cubic-bezier(.2,.7,.2,1) backwards}
+.top.pg-in .ttl{animation:pgFade .3s ease backwards}
+.content.pg-sw{animation:pgFade .22s ease backwards}
+@keyframes pgIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pgFade{from{opacity:0}to{opacity:1}}
+#modal .mbox{animation:mIn .22s cubic-bezier(.2,.7,.2,1) backwards}
+@keyframes mIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.content.pg-in,.content.pg-sw,.top.pg-in .ttl,#modal .mbox{animation:none}.btn:active,.tbtn:active,.tile:active,.kpi.clk:active,.chip:active{transform:none}}
 .btn:hover{background:var(--surface-2)}
 .btn.pri{background:var(--brand-2);border-color:var(--brand-2);color:#fff}
 .btn.pri:hover{background:var(--brand)}
@@ -328,14 +339,13 @@ table.aud details summary{cursor:pointer;color:var(--brand-2);font-weight:600}
 </style>
 </head>
 <body>
-<div id="intro" title="Clique para pular" aria-hidden="true">
+<div id="intro" aria-hidden="true">
   <div class="ic">
     <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg></div>
     <div class="word"><span style="animation-delay:.5s">S</span><span style="animation-delay:.56s">I</span><span style="animation-delay:.62s">G</span><span style="animation-delay:.68s">A</span><span style="animation-delay:.74s">C</span></div>
     <div class="tag">Segurança do trabalho · Mauser</div>
     <div class="load"><i></i></div>
   </div>
-  <div class="skip">Clique para pular</div>
   <span class="st" style="left:0;width:25.2%;background:#00A9E0"></span><span class="st" style="left:25%;width:25.2%;background:#84BD00;animation-delay:.07s"></span><span class="st" style="left:50%;width:25.2%;background:#035F1D;animation-delay:.14s"></span><span class="st" style="left:75%;width:25%;background:#0033A0;animation-delay:.21s"></span>
 </div>
 <script>if(/^#tv/.test(location.hash)||(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)){var _i=document.getElementById('intro');_i.parentNode.removeChild(_i);document.body.classList.add('ready');}</script>
@@ -765,6 +775,11 @@ function route(){
   renderNav(); $('#side').classList.remove('open');
   r.fn(arg); window.scrollTo(0,0);
   document.title = r.t+' · SIGAC';
+  // transição: tela nova sobe e aparece; troca de aba dentro da mesma tela só esmaece
+  const c=$('#content'), tp=document.querySelector('.top'), mesma=(S.ultTela===key);
+  S.ultTela=key;
+  [c,tp].forEach(e=>e&&e.classList.remove('pg-in','pg-sw')); void (c&&c.offsetWidth);
+  if(c) c.classList.add(mesma?'pg-sw':'pg-in'); if(tp&&!mesma) tp.classList.add('pg-in');
 }
 
 /* ---------- filtros compartilhados ---------- */
@@ -2079,7 +2094,7 @@ function introPronto(){
   const espera=Math.max(0,1300-(performance.now()-INTRO.t0));
   setTimeout(()=>{ if(INTRO.saiu) return; el.classList.add('go'); setTimeout(()=>introSai(false),720); }, espera);
 }
-(function(){ const el=document.getElementById('intro'); if(el){ el.onclick=()=>introSai(true); setTimeout(()=>introSai(true),12000); } else { INTRO.saiu=true; } })();
+(function(){ const el=document.getElementById('intro'); if(el){ setTimeout(()=>introSai(true),12000); } else { INTRO.saiu=true; } })();
 
 function tourVisto(k){
   const m=(S.user&&S.user.user_metadata&&S.user.user_metadata.sigac_tour)||{}; if(m[k]) return true;

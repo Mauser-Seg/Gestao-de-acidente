@@ -1011,29 +1011,37 @@ function tabelaAcid(rows, acoes=true){
       ${acoes?`<td>${(isAdmin()||(S.perfil.papel==='unidade'&&meu(a.unidade_id)))?`<a class="btn sm" href="#novo/${a.id}">Editar</a>`:`<a class="btn sm" href="#novo/${a.id}">Ver</a>`}</td>`:''}</tr>`).join('')}
     </tbody></table></div>`;
 }
-const abasReg = aba => `<div class="tabs"><a href="#registros" class="${aba!=='oc'?'on':''}">Acidentes <span>${S.acid.filter(a=>seeAll()||meu(a.unidade_id)).length}</span></a><a href="#registros/oc" class="${aba==='oc'?'on':''}">Near miss / ocorrências <span>${S.oc.length}</span></a><a href="#registros/cs" class="${aba==='cs'?'on':''}">Casos suspeitos <span>${(S.cs||[]).length}</span></a></div>`;
+// ano e unidade são compartilhados entre as abas; os números das abas seguem esses filtros
+const regF = () => S.regF || (S.regF={ano:'',uni:''});
+const passaRegF = (r, ano) => { const f=regF(); return (seeAll()||meu(r.unidade_id)) && (!f.ano||ano===+f.ano) && (!f.uni||r.unidade_id===+f.uni); };
+const contaAbas = () => { const a=S.acid.filter(x=>passaRegF(x,x.ano)).length, o=(S.oc||[]).filter(x=>passaRegF(x,x.ano)).length, c=(S.cs||[]).filter(x=>passaRegF(x,x.ano)).length; return {todos:a+o+c, acid:a, oc:o, cs:c}; };
+const abasReg = aba => { const n=contaAbas(); return `<div class="tabs" id="regTabs"><a href="#registros/todos" class="${aba==='todos'?'on':''}">Todos <span data-n="todos">${n.todos}</span></a><a href="#registros" class="${aba==='acid'?'on':''}">Acidentes <span data-n="acid">${n.acid}</span></a><a href="#registros/oc" class="${aba==='oc'?'on':''}">Near miss / ocorrências <span data-n="oc">${n.oc}</span></a><a href="#registros/cs" class="${aba==='cs'?'on':''}">Casos suspeitos <span data-n="cs">${n.cs}</span></a></div>`; };
+const atualizaAbas = () => { const n=contaAbas(); document.querySelectorAll('#regTabs [data-n]').forEach(e=>e.textContent=n[e.dataset.n]); };
+const anosReg = () => [...new Set([...S.acid,...(S.oc||[]),...(S.cs||[])].map(r=>r.ano))].filter(Boolean).sort((a,b)=>b-a);
+const selAnoUni = (idA, idU) => { const f=regF(), unis=S.unidades.filter(u=>seeAll()||meu(u.id));
+  return `<label>Ano<select id="${idA}"><option value="">Todos</option>${anosReg().map(y=>`<option ${+f.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
+      ${unis.length>1?`<label>Unidade<select id="${idU}"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+f.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}`; };
+const ligaAnoUni = (idA, idU, draw) => [[idA,'ano'],[idU,'uni']].forEach(([id,k])=>{ const e=$('#'+id); if(e) e.onchange=()=>{ regF()[k]=e.value; draw(); atualizaAbas(); }; });
 function viewRegistros(aba){
   if(aba==='oc') return viewRegOc();
   if(aba==='cs') return viewRegCs();
-  const unis = S.unidades.filter(u=>seeAll()||meu(u.id));
-  const st = S.reg || (S.reg={ano:'',uni:'',q:'',af:''});
-  const ys = anos();
+  if(aba==='todos') return viewRegTodos();
+  const st = S.reg || (S.reg={q:'',af:''}); const f=regF();
   $('#pgActions').innerHTML = `<button class="btn" id="btnXls">${ICON.xls}Exportar Excel</button>`;
   $('#content').innerHTML = abasReg('acid') + `<div class="filters">
-      <label>Ano<select id="rAno"><option value="">Todos</option>${ys.map(y=>`<option ${+st.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
-      ${unis.length>1?`<label>Unidade<select id="rUni"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+st.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+      ${selAnoUni('rAno','rUni')}
       <label>Afastamento<select id="rAf"><option value="">Todos</option><option ${st.af==='Com afastamento'?'selected':''}>Com afastamento</option><option ${st.af==='Sem afastamento'?'selected':''}>Sem afastamento</option><option ${st.af===NI?'selected':''}>${NI}</option><option value="__traj" ${st.af==='__traj'?'selected':''}>Só trajeto</option><option value="__recl" ${st.af==='__recl'?'selected':''}>Só reclassificados</option><option value="__temp" ${st.af==='__temp'?'selected':''}>Só temporários</option><option value="__nrep" ${st.af==='__nrep'?'selected':''}>Só não reportados</option></select></label>
       <label class="grow">Buscar<input id="rQ" placeholder="agente, área, natureza, descrição…" value="${esc(st.q)}"></label>
     </div><div class="card" id="rTbl"></div>`;
   const draw=()=>{
     const q=st.q.trim().toLowerCase();
-    const rows = S.acid.filter(a=>(!st.ano||a.ano===+st.ano)&&(!st.uni||a.unidade_id===+st.uni)&&(!st.af||(st.af==='__traj'?ehTraj(a):st.af==='__recl'?a.reclassificado:st.af==='__temp'?ehTemp(a):st.af==='__nrep'?naoRep(a):a.afastamento===st.af))&&
+    const rows = S.acid.filter(a=>passaRegF(a,a.ano)&&(!st.af||(st.af==='__traj'?ehTraj(a):st.af==='__recl'?a.reclassificado:st.af==='__temp'?ehTemp(a):st.af==='__nrep'?naoRep(a):a.afastamento===st.af))&&
       (!q||[a.aat,a.agente_causador,a.area_colaborador,a.local_acidente,a.natureza_lesao,a.tipo_acidente,a.parte_corpo,a.parte_corpo_detalhe,a.descricao,a.ocupacao,a.descricao_original].join(' ').toLowerCase().includes(q)))
       .sort((a,b)=>(b.data_acidente||b.ano+'-00').localeCompare(a.data_acidente||a.ano+'-00')||b.id-a.id);
     S.regRows=rows;
     $('#rTbl').innerHTML = `<div class="cs" style="margin-bottom:8px">${rows.length} registro(s)</div>`+tabelaAcid(rows);
   };
-  ['rAno','rUni','rAf'].forEach(id=>{const e=$('#'+id); if(e) e.onchange=()=>{st[{rAno:'ano',rUni:'uni',rAf:'af'}[id]]=e.value; draw();};});
+  ligaAnoUni('rAno','rUni',draw); $('#rAf').onchange=e=>{st.af=e.target.value; draw();};
   $('#rQ').oninput=e=>{st.q=e.target.value; draw();};
   $('#btnXls').onclick=()=>exportar(S.regRows);
   draw();
@@ -1042,23 +1050,21 @@ function viewRegistros(aba){
 function viewRegOc(){
   $('#pgSub').textContent='Near miss e incidentes (Incident Report 24h)';
   if(S.ocErro){ $('#content').innerHTML=abasReg('oc')+`<div class="note warn">Rode o <code>05_ocorrencias.sql</code> no Supabase para ativar o near miss.</div>`; return; }
-  const unis = S.unidades.filter(u=>seeAll()||meu(u.id));
-  const st = S.ocr || (S.ocr={ano:'',uni:'',tipo:'',q:'',st:''});
-  const ys=[...new Set(S.oc.map(o=>o.ano))].filter(Boolean).sort((a,b)=>b-a);
+  const st = S.ocr || (S.ocr={tipo:'',q:'',st:''});
   $('#pgActions').innerHTML = `<button class="btn" id="ocXls">${ICON.xls}Exportar Excel</button>${canEdit()?' <a class="btn pri" href="#ocorrencia">+ Registrar near miss</a>':''}`;
   $('#content').innerHTML = abasReg('oc') + `<div class="filters">
-      <label>Ano<select id="oA"><option value="">Todos</option>${ys.map(y=>`<option ${+st.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
-      ${unis.length>1?`<label>Unidade<select id="oU"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+st.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+      ${selAnoUni('oA','oU')}
       <label>Tipo<select id="oT"><option value="">Todos</option>${L.oc_tipo.map(t=>`<option ${st.tipo===t?'selected':''}>${t}</option>`).join('')}<option value="__temp" ${st.tipo==='__temp'?'selected':''}>Só temporários</option><option value="__nrep" ${st.tipo==='__nrep'?'selected':''}>Só não reportados</option></select></label>
       <label>Ação<select id="oS"><option value="">Todas</option>${L.oc_status.map(t=>`<option ${st.st===t?'selected':''}>${t}</option>`).join('')}</select></label>
       <label class="grow">Buscar<input id="oQ" value="${esc(st.q)}" placeholder="AAT, local, atividade, descrição…"></label></div><div class="card" id="oTbl"></div>`;
   const draw=()=>{ const q=st.q.trim().toLowerCase();
-    const rows=S.oc.filter(o=>(!st.ano||o.ano===+st.ano)&&(!st.uni||o.unidade_id===+st.uni)&&(!st.st||o.status_acao===st.st)&&
+    const rows=S.oc.filter(o=>passaRegF(o,o.ano)&&(!st.st||o.status_acao===st.st)&&
       (!st.tipo||(st.tipo==='__temp'?ehTemp(o):st.tipo==='__nrep'?ocNaoRep(o):o.tipo===st.tipo))&&
       (!q||[o.aat,o.local_ocorrencia,o.atividade,o.divisao,o.descricao,o.natureza,o.parte_corpo,o.acoes].join(' ').toLowerCase().includes(q)))
       .sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)||b.id-a.id);
     S.ocRows=rows; $('#oTbl').innerHTML=`<div class="cs" style="margin-bottom:8px">${rows.length} ocorrência(s)</div>`+tabelaOc(rows); };
-  [['oA','ano'],['oU','uni'],['oT','tipo'],['oS','st']].forEach(([id,k])=>{ const e=$('#'+id); if(e) e.onchange=()=>{st[k]=e.value; draw();}; });
+  ligaAnoUni('oA','oU',draw);
+  [['oT','tipo'],['oS','st']].forEach(([id,k])=>{ const e=$('#'+id); if(e) e.onchange=()=>{st[k]=e.value; draw();}; });
   $('#oQ').oninput=e=>{st.q=e.target.value; draw();};
   $('#ocXls').onclick=()=>exportarOc(S.ocRows);
   draw();
@@ -1391,28 +1397,58 @@ function viewOcForm(id){
 /* =====================================================================
    CASOS SUSPEITOS — análise separada; não entra no total de acidentes
    ===================================================================== */
+function viewRegTodos(){
+  $('#pgSub').textContent='Acidentes, near miss / ocorrências e casos suspeitos juntos';
+  const st = S.tdr || (S.tdr={tipo:'',q:''});
+  $('#pgActions').innerHTML = `<button class="btn" id="tXls">${ICON.xls}Exportar Excel</button>`;
+  $('#content').innerHTML = abasReg('todos') + `<div class="filters">
+      ${selAnoUni('tAno','tUni')}
+      <label>Tipo de registro<select id="tTipo"><option value="">Todos</option>${['Acidente','Near Miss','Incidente','Caso suspeito'].map(t=>`<option ${st.tipo===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label class="grow">Buscar<input id="tQ" value="${esc(st.q)}" placeholder="AAT, local, natureza, descrição…"></label></div><div class="card" id="tTbl"></div>`;
+  const pode = r => isAdmin()||(S.perfil.papel==='unidade'&&meu(r.unidade_id));
+  const lista = () => [
+    ...S.acid.map(a=>({reg:'Acidente', r:a, data:a.data_acidente||'', ano:a.ano, aat:a.aat, situacao:a.classificacao+' · '+(a.afastamento||NI), nat:a.natureza_lesao, parte:a.parte_corpo, local:a.local_acidente||a.area_colaborador, desc:a.descricao, link:'#novo/'+a.id,
+       tags:(a.reclassificado?' <span class="pill warn">Reclassificado</span>':'')+(ehTemp(a)?' <span class="pill ni">Temporário</span>':'')+(naoRep(a)?' <span class="pill ni">Não reportado</span>':'')})),
+    ...(S.oc||[]).map(o=>({reg:o.tipo, r:o, data:o.data_ocorrencia, ano:o.ano, aat:o.aat, situacao:o.nivel==null?(o.estatistica||'—'):NIVEIS[o.nivel].t, nat:o.natureza, parte:o.parte_corpo, local:o.local_ocorrencia||o.divisao, desc:o.descricao, link:'#ocorrencia/'+o.id,
+       tags:(ocVeioDeAcid(o)?' <span class="pill warn">Reclassificado</span>':'')+(ehTemp(o)?' <span class="pill ni">Temporário</span>':'')+(ocNaoRep(o)?' <span class="pill ni">Não reportado</span>':'')})),
+    ...(S.cs||[]).map(o=>({reg:'Caso suspeito', r:o, data:o.data_ocorrencia, ano:o.ano, aat:'', situacao:o.conclusao||'Em análise', nat:o.natureza, parte:o.parte_corpo, local:o.local_ocorrencia, desc:o.descricao, link:'#suspeito/'+o.id, tags:''}))];
+  const tag = t => t==='Acidente'?'<span class="pill bad">Acidente</span>':t==='Caso suspeito'?'<span class="pill ni">Caso suspeito</span>':tipoTag(t);
+  const draw=()=>{ const q=st.q.trim().toLowerCase();
+    const rows=lista().filter(x=>passaRegF(x.r,x.ano)&&(!st.tipo||x.reg===st.tipo)&&(!q||[x.aat,x.reg,x.situacao,x.nat,x.parte,x.local,x.desc].join(' ').toLowerCase().includes(q)))
+      .sort((a,b)=>(b.data||b.ano+'-00').localeCompare(a.data||a.ano+'-00'));
+    S.tdRows=rows;
+    $('#tTbl').innerHTML = `<div class="cs" style="margin-bottom:8px">${rows.length} registro(s)</div>` + (rows.length?`<div class="tbl-wrap" style="max-height:560px"><table><thead><tr><th>Registro</th><th>AAT</th><th>Data</th><th>Unidade</th><th>Situação</th><th>Natureza</th><th>Parte do corpo</th><th>Local / área</th><th></th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td>${tag(x.reg)}${x.tags}</td><td><b>${esc(x.aat||'—')}</b></td><td>${x.data?fdate(x.data):x.ano}</td><td>${esc(uNome(x.r.unidade_id))}</td><td>${esc(x.situacao||'—')}</td><td>${esc(x.nat||'—')}</td><td>${esc(x.parte||'—')}</td><td>${esc(x.local||'—')}</td><td><a class="btn sm" href="${x.link}">${pode(x.r)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Nenhum registro.</div>');
+  };
+  ligaAnoUni('tAno','tUni',draw);
+  $('#tTipo').onchange=e=>{st.tipo=e.target.value; draw();};
+  $('#tQ').oninput=e=>{st.q=e.target.value; draw();};
+  $('#tXls').onclick=()=>{ const rows=S.tdRows||[];
+    const data=[['Registro','AAT','Data','Ano','Unidade','Situação','Natureza','Parte do corpo','Local / área','Descrição']].concat(rows.map(x=>[x.reg,x.aat||'',x.data?fdate(x.data):'',x.ano||'',uNome(x.r.unidade_id),x.situacao||'',x.nat||'',x.parte||'',x.local||'',x.desc||'']));
+    const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(data); XLSX.utils.book_append_sheet(wb,ws,'Todos'); XLSX.writeFile(wb,'SIGAC_registros_'+hoje()+'.xlsx');
+    DB.evento&&DB.evento('EXPORT','Exportou '+rows.length+' registro(s) (todos os tipos) para Excel'); };
+  draw();
+}
 function viewRegCs(){
   $('#pgSub').textContent='Casos suspeitos — fora do total de acidentes';
   if(S.ocErro){ $('#content').innerHTML=abasReg('cs')+`<div class="note warn">Rode o <code>05_ocorrencias.sql</code> e o <code>14_casos_suspeitos.sql</code> no Supabase.</div>`; return; }
-  const unis = S.unidades.filter(u=>seeAll()||meu(u.id));
-  const st = S.csr || (S.csr={ano:'',uni:'',conc:''});
-  const ys=[...new Set(S.cs.map(o=>o.ano))].filter(Boolean).sort((a,b)=>b-a);
+  const st = S.csr || (S.csr={conc:''});
   if(canEdit()) $('#pgActions').innerHTML=`<a class="btn pri" href="#suspeito">${ICON.suspeito}Registrar caso suspeito</a>`;
   $('#content').innerHTML = abasReg('cs') + `<div class="note">Caso suspeito = queixa ou ocorrência em análise para saber se é acidente do trabalho. Não entra no total de acidentes nem nas taxas; aparece só no card próprio. Se for confirmado, registre o acidente normalmente.</div>
     <div class="filters">
-      <label>Ano<select id="cAno"><option value="">Todos</option>${ys.map(y=>`<option ${+st.ano===y?'selected':''}>${y}</option>`).join('')}</select></label>
-      ${unis.length>1?`<label>Unidade<select id="cUni"><option value="">Todas</option>${unis.map(u=>`<option value="${u.id}" ${+st.uni===u.id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>`:''}
+      ${selAnoUni('cAno','cUni')}
       <label>Conclusão<select id="cConc"><option value="">Todas</option>${L.cs_conc.map(c=>`<option ${st.conc===c?'selected':''}>${esc(c)}</option>`).join('')}</select></label>
     </div><div class="card" id="cTbl"></div>`;
   const pode = r => isAdmin()||(S.perfil.papel==='unidade'&&meu(r.unidade_id));
   const draw=()=>{
-    const rows=S.cs.filter(o=>(seeAll()||meu(o.unidade_id))&&(!st.ano||o.ano===+st.ano)&&(!st.uni||o.unidade_id===+st.uni)&&(!st.conc||(o.conclusao||'Em análise')===st.conc))
+    const rows=S.cs.filter(o=>passaRegF(o,o.ano)&&(!st.conc||(o.conclusao||'Em análise')===st.conc))
       .sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia));
     $('#cTbl').innerHTML = rows.length?`<div class="cs" style="margin-bottom:8px">${rows.length} caso(s)</div><div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Unidade</th><th>Local</th><th>Parte do corpo</th><th>Queixa / natureza</th><th>Conclusão</th><th>Ação</th><th></th></tr></thead><tbody>
       ${rows.map(o=>`<tr><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${esc(o.parte_corpo||'—')}</td><td>${esc(o.natureza||'—')}</td><td>${concTag(o.conclusao)}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#suspeito/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table></div>`
       :'<div class="empty">Nenhum caso suspeito registrado.</div>';
   };
-  [['cAno','ano'],['cUni','uni'],['cConc','conc']].forEach(([id,k])=>{const e=$('#'+id); if(e) e.onchange=()=>{st[k]=e.value; draw();};});
+  ligaAnoUni('cAno','cUni',draw);
+  [['cConc','conc']].forEach(([id,k])=>{const e=$('#'+id); if(e) e.onchange=()=>{st[k]=e.value; draw();};});
   draw();
 }
 function viewCsForm(id){

@@ -642,7 +642,7 @@ function abrirLista(key){
   const k=S.kset[key]; if(!k) return; const {acid,oc,titulo}=k;
   const pode = r => isAdmin()||(S.perfil.papel==='unidade'&&meu(r.unidade_id));
   const ta = acid.length?`<table><thead><tr><th>AAT</th><th>Data</th><th>Unidade</th><th>Classif.</th><th>Afastamento</th><th class="n">Dias</th><th>Natureza</th><th>Parte do corpo</th><th>Local</th><th></th></tr></thead><tbody>
-    ${acid.slice().sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+'')).map(a=>`<tr><td><b>${esc(a.aat||'—')}</b></td><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}${aguardCorp(a)?' <span class="pill warn">Aguardando corporativo</span>':''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}${ehTerc(a)?' <span class="pill ni">Terceiro</span>':''}</td><td class="n">${a.dias_perdidos??'—'}</td><td>${esc(a.natureza_lesao||'—')}</td><td>${esc(a.parte_corpo||'—')}</td><td>${esc(a.local_acidente||'—')}</td><td><a class="btn sm" href="#novo/${a.id}">${pode(a)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
+    ${acid.slice().sort((a,b)=>(b.data_acidente||b.ano+'').localeCompare(a.data_acidente||a.ano+'')).map(a=>`<tr><td><b>${esc(a.aat||'—')}</b></td><td>${a.data_acidente?fdate(a.data_acidente):a.ano}</td><td>${esc(uNome(a.unidade_id))}</td><td>${esc(a.classificacao)}</td><td>${pillAf(a.afastamento)}${a._oc?' <span class="pill warn">Near miss na corporativa</span>':''}${a._orig?' <span class="pill warn">Reclassificado na corporativa</span>':''}${naoRep(a)?' <span class="pill ni">Não reportado</span>':''}${aguardCorp(a)?' <span class="pill warn">Aguardando corporativo</span>':''}${ehTemp(a)?' <span class="pill ni">Temporário</span>':''}${ehTerc(a)?' <span class="pill ni">Terceiro</span>':''}</td><td class="n">${a.dias_perdidos??'—'}</td><td>${esc(a.natureza_lesao||'—')}</td><td>${esc(a.parte_corpo||'—')}</td><td>${esc(a.local_acidente||'—')}</td><td><a class="btn sm" href="${a._oc?'#ocorrencia/'+a._oc.id:'#novo/'+a.id}">${pode(a)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
   const to = oc.length?`<table><thead><tr><th>Tipo</th><th>Data</th><th>Unidade</th><th>Nível</th><th>Vínculo</th><th>Local</th><th>Ação</th><th></th></tr></thead><tbody>
     ${oc.slice().sort((a,b)=>b.data_ocorrencia.localeCompare(a.data_ocorrencia)).map(o=>`<tr><td>${tipoTag(o.tipo)}${o.aat?` <small>AAT ${esc(o.aat)}</small>`:''}${ocNaoRep(o)?' <span class="pill ni">Não reportado</span>':''}${ehTemp(o)?' <span class="pill ni">Temporário</span>':''}${ehTerc(o)?' <span class="pill ni">Terceiro</span>':''}</td><td>${fdate(o.data_ocorrencia)}</td><td>${esc(uNome(o.unidade_id))}</td><td>${o.nivel==null?'—':nivelTag(o.nivel)}</td><td>${esc(o.vinculo||'—')}</td><td>${esc(o.local_ocorrencia||'—')}</td><td>${statusTag(o.status_acao)}</td><td><a class="btn sm" href="#${o.tipo==='Caso suspeito'?'suspeito':'ocorrencia'}/${o.id}">${pode(o)?'Editar':'Ver'}</a></td></tr>`).join('')}</tbody></table>`:'';
   let m=$('#modal'); if(!m){ m=document.createElement('div'); m.id='modal'; document.body.appendChild(m); }
@@ -655,9 +655,21 @@ function abrirLista(key){
   $('#mClose').onclick=fechar; m.onclick=e=>{ if(e.target===m) fechar(); };
   m.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',fechar));
 }
-// Visão real: near miss entra no total e na Taxa de Frequência (pedido do SESMT, 22/12/2026)
+// Visão real (22/12/2026): conta o que aconteceu de fato, ignorando a reclassificação.
+// Acidente reclassificado volta à classificação de antes; acidente que virou near miss volta a ser acidente.
 const visReal = () => S.f.est==='todos' && !S.f.vinc;
-function somaNM(I, nmRows){ const n=nmRows.length; if(!n) return I; return {...I, nm:n, total:I.acid+n, tf: I.H>0 ? (I.ntf+n)*1e6/I.H : null}; }
+function origDe(txt){ if(!txt) return null; const t=String(txt).replace(/^Reclassificado de acidente[:\s-]*/i,'').replace(/^Acidente\s+/i,'');
+  const p=t.split('·').map(x=>x.trim()).filter(Boolean); if(!p.length) return null;
+  const af=p.find(x=>/afastamento|n[ãa]o informado/i.test(x)); const cl=p.find(x=>!/afastamento|n[ãa]o informado|dia\(s\)|^\d/i.test(x));
+  const d=(t.match(/(\d+)\s*dia/)||[])[1]; return {classificacao:cl||null, afastamento:af||null, dias:d!=null?+d:null}; }
+function acidOriginal(a){ if(!a.reclassificado) return a; const o=origDe(a.reclass_de); if(!o) return a;
+  return {...a, _orig:true, classificacao:o.classificacao||a.classificacao, afastamento:o.afastamento||a.afastamento, dias_perdidos:o.dias!=null?o.dias:a.dias_perdidos}; }
+function acidDeNM(o){ const x=origDe(o.reclass_de||o.observacao)||{};
+  return {id:'nm'+o.id, _oc:o, unidade_id:o.unidade_id, ano:o.ano, mes:o.mes, data_acidente:o.data_ocorrencia, hora:o.hora, aat:o.aat,
+    classificacao:x.classificacao||'Típico', afastamento:x.afastamento||NI, dias_perdidos:x.dias||0, vinculo:o.vinculo, turno:o.turno,
+    area_colaborador:o.divisao, local_acidente:o.local_ocorrencia, parte_corpo:o.parte_corpo, natureza_lesao:o.natureza, descricao:o.descricao,
+    reportavel:!ocNaoRep(o), reclassificado:false}; }
+const acidVis = () => visReal() ? S.acid.map(acidOriginal).concat(S.oc.filter(ocVeioDeAcid).map(acidDeNM)) : S.acid;
 function indic(rows, hhtRows){
   const com = rows.filter(a=>a.afastamento==='Com afastamento');
   const sem = rows.filter(a=>a.afastamento==='Sem afastamento');
@@ -665,7 +677,7 @@ function indic(rows, hhtRows){
   const dias = rows.reduce((s,a)=>s+(+a.dias_perdidos||0),0);
   const diasTG = base.reduce((s,a)=>s+(+a.dias_perdidos||0)+(+a.dias_debitados||0),0);
   const H = hhtRows.reduce((s,h)=>s+(+h.horas||0),0);
-  return { total:rows.length, acid:rows.length, nm:0, ntf:base.length, com:com.length, sem:sem.length, ni:rows.length-com.length-sem.length, dias, H,
+  return { total:rows.length, acid:rows.length, com:com.length, sem:sem.length, ni:rows.length-com.length-sem.length, dias, H,
            tf: H>0 ? base.length*1e6/H : null, tg: H>0 ? diasTG*1e6/H : null, meses:hhtRows.filter(h=>+h.horas>0).length };
 }
 const ehTraj = a => a.classificacao==='Trajeto';
@@ -842,7 +854,8 @@ function viewGeral(){
   const unis = S.unidades.filter(u=>u.ativa!==false && (seeAll()||meu(u.id)) && (!A.uni||u.id===+A.uni));
   const naUni = r => unis.some(u=>u.id===r.unidade_id);
   // acidentes: base = período + unidade + filtros avançados (sem classificação/estatística/vínculo)
-  const base = S.acid.filter(a=>(!ano||a.ano===+ano)&&visU(a)&&naUni(a)&&advAcid(a));
+  const REAL = visReal();
+  const base = acidVis().filter(a=>(!ano||a.ano===+ano)&&visU(a)&&naUni(a)&&advAcid(a));
   const rows = base.filter(a=>passaClassif(a,F.classif)&&passaVinc(a,F.vinc)&&passaEst(a,F.est));
   let I = indic(rows, hhtDe({ano}).filter(h=>naUni(h)&&passaMesH(h)));
   const porU = unis.map(u=>{ const r=rows.filter(a=>a.unidade_id===u.id); return {u, r, i:indic(r,hhtDe({ano,unidade:u.id}).filter(passaMesH)), dsa:diasSemAcidente(u.id)}; });
@@ -851,8 +864,6 @@ function viewGeral(){
   const ocBase = S.oc.filter(o=>(!ano||o.ano===+ano)&&(seeAll()||meu(o.unidade_id))&&naUni(o)&&advOc(o));
   const ocAno = ocBase.filter(o=>passaVinc(o,F.vinc)&&passaEstOc(o,F.est));
   const nm = ocAno.filter(o=>o.tipo==='Near Miss');
-  const REAL = visReal();
-  if(REAL){ I = somaNM(I, nm); porU.forEach(p=>{ p.i = somaNM(p.i, nm.filter(o=>o.unidade_id===p.u.id)); }); }
   // cards à parte
   const traj = base.filter(a=>ehTraj(a)&&passaVinc(a,F.vinc)&&passaEst(a,F.est)), trajCom = traj.filter(a=>a.afastamento==='Com afastamento');
   const recl = base.filter(a=>a.reclassificado&&passaVinc(a,F.vinc)&&passaEst(a,F.est)), reclNM = ocAno.filter(ocVeioDeAcid);
@@ -871,33 +882,33 @@ function viewGeral(){
     ${agu.length?`<div class="note warn" style="margin-bottom:12px"><b>${agu.length} acidente(s) aguardando confirmação corporativa</b> ficam fora desta visão até serem confirmados (marque "Sim" em "Entra na estatística corporativa?"). <a class="kl" ${K('agu',agu,[],'Aguardando confirmação corporativa — '+per)}>Ver lista</a></div>`:''}
     <div class="note" style="margin-bottom:12px">Passe o mouse sobre um número para ver quais registros ele conta; clique para abrir a lista com a AAT de cada um.</div>
     <div class="kpis">
-      <div class="kpi hero clk" ${K('tot',rows,REAL?nm:[],(REAL?'Acidentes + near miss — ':'Acidentes — ')+per)}><div class="l">${REAL?'Acidentes + near miss':'Acidentes'} · ${per}</div><div class="v">${fmt(I.total)}</div><div class="h">${REAL?`${I.acid} acidente(s) + ${I.nm} near miss · `:''}${resumoFiltro()} · ${unis.length} unidade(s)</div></div>
-      <div class="kpi clk" ${K('com',com,[],'Com afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.acid?fmt(I.com*100/I.acid,0)+'% dos acidentes':''}</div></div>
+      <div class="kpi hero clk" ${K('tot',rows,[],'Acidentes — '+per)}><div class="l">Acidentes · ${per}</div><div class="v">${fmt(I.total)}</div><div class="h">${REAL?'como aconteceu (sem reclassificação) · ':''}${resumoFiltro()} · ${unis.length} unidade(s)</div></div>
+      <div class="kpi clk" ${K('com',com,[],'Com afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.total?fmt(I.com*100/I.total,0)+'% dos acidentes':''}</div></div>
       <div class="kpi clk" ${K('sem',sem,[],'Sem afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
       <div class="kpi clk" ${K('traj',traj,[],'Acidentes de trajeto — '+per)}><div class="l">Acidentes de trajeto</div><div class="v">${fmt(traj.length)}</div><div class="h">${trajCom.length} com afastamento · fora do total</div></div>
-      <div class="kpi clk" ${K('recl',recl,reclNM,'Reclassificados — '+per)}><div class="l">Reclassificados</div><div class="v">${fmt(recl.length+reclNM.length)}</div><div class="h">${recl.length} entre acidentes · ${reclNM.length} viraram near miss</div></div>
-      <div class="kpi clk" ${K('nm',[],nm,'Near miss — '+per)}><div class="l">Near miss</div><div class="v">${fmt(nm.length)}</div><div class="h">${REAL?'no total e na TF (visão real) · ':''}${I.acid?fmt(nm.length/I.acid,1)+' por acidente · ':''}${ocAno.filter(o=>o.tipo!=='Near Miss').length} incidente(s) · ${ocAno.filter(o=>o.status_acao!=='Concluída').length} ação(ões) aberta(s)</div></div>
+${REAL?'':`      <div class="kpi clk" ${K('recl',recl,reclNM,'Reclassificados — '+per)}><div class="l">Reclassificados</div><div class="v">${fmt(recl.length+reclNM.length)}</div><div class="h">${recl.length} entre acidentes · ${reclNM.length} viraram near miss</div></div>
+      <div class="kpi clk" ${K('nm',[],nm,'Near miss — '+per)}><div class="l">Near miss</div><div class="v">${fmt(nm.length)}</div><div class="h">${I.acid?fmt(nm.length/I.acid,1)+' por acidente · ':''}${ocAno.filter(o=>o.tipo!=='Near Miss').length} incidente(s) · ${ocAno.filter(o=>o.status_acao!=='Concluída').length} ação(ões) aberta(s)</div></div>`}
       <div class="kpi clk" ${K('tmp',tmpA,tmpN,'Temporários — '+per)}><div class="l">Temporários</div><div class="v">${fmt(tmpA.length)}</div><div class="h">acidente(s) · ${tmpN.length} near miss${F.vinc==='sem-temp'||F.vinc==='corp'?' · fora do total':''}</div></div>
       <div class="kpi clk" ${K('ter',terA,terN,'Terceiros — '+per)}><div class="l">Terceiros</div><div class="v">${fmt(terA.length)}</div><div class="h">acidente(s) · ${terN.length} near miss${F.vinc==='corp'||F.vinc==='sem-terc'?' · fora do total':''}</div></div>
       <div class="kpi clk" ${K('cs',[],csG,'Casos suspeitos — '+per)}><div class="l">Casos suspeitos</div><div class="v">${fmt(csG.length)}</div><div class="h">${csGa.length} em análise · ${csG.filter(o=>(o.conclusao||'').startsWith('Confirmado')).length} confirmado(s) · fora do total</div></div>
-      <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}</div><div class="h">${I.H?'HHT '+fmt(I.H)+(REAL?' · inclui near miss':''):'cadastre o HHT'}</div></div>
+      <div class="kpi"><div class="l">Taxa de Frequência</div><div class="v">${fmt(I.tf,2)}</div><div class="h">${I.H?'HHT '+fmt(I.H):'cadastre o HHT'}</div></div>
       <div class="kpi"><div class="l">Taxa de Gravidade</div><div class="v">${fmt(I.tg,0)}</div><div class="h">dias × 10⁶ / HHT</div></div>
       <div class="kpi clk" ${K('dias',com.filter(a=>+a.dias_perdidos>0),[],'Acidentes com dias perdidos — '+per)}><div class="l">Dias perdidos</div><div class="v">${fmt(I.dias)}</div><div class="h">soma no período</div></div>
     </div>
     <div class="grid">
       <div class="card c7"><h3>Acidentes por unidade</h3><div class="cs">${per} · com e sem afastamento</div>${legendAfast(I.ni>0)}<div class="chart tall"><canvas id="cU"></canvas></div></div>
-      <div class="card c5"><h3>Taxa de Frequência por unidade</h3><div class="cs">${REAL?'Acidentes com afastamento + near miss':'Acidentes com afastamento'} por milhão de horas trabalhadas</div><div class="chart tall"><canvas id="cTF"></canvas></div></div>
+      <div class="card c5"><h3>Taxa de Frequência por unidade</h3><div class="cs">Acidentes com afastamento por milhão de horas trabalhadas</div><div class="chart tall"><canvas id="cTF"></canvas></div></div>
       <div class="card c12"><h3>Comparativo entre unidades</h3><div class="cs">Ordenado por Taxa de Frequência · clique em um número para ver os registros</div>
-        <div class="tbl-wrap"><table><thead><tr><th>Unidade</th><th class="n">Acidentes</th><th class="n">Com afast.</th><th class="n">Sem afast.</th><th class="n">Dias perdidos</th><th class="n">Trajeto</th><th class="n">Reclassif.</th><th class="n">HHT</th><th class="n">TF</th><th class="n">TG</th><th class="n">Near miss</th><th class="n">Temporários</th><th class="n">Terceiros</th><th class="n">Dias sem acidente c/ afast.</th></tr></thead>
+        <div class="tbl-wrap"><table><thead><tr><th>Unidade</th><th class="n">Acidentes</th><th class="n">Com afast.</th><th class="n">Sem afast.</th><th class="n">Dias perdidos</th><th class="n">Trajeto</th>${REAL?'':'<th class="n">Reclassif.</th>'}<th class="n">HHT</th><th class="n">TF</th><th class="n">TG</th>${REAL?'':'<th class="n">Near miss</th>'}<th class="n">Temporários</th><th class="n">Terceiros</th><th class="n">Dias sem acidente c/ afast.</th></tr></thead>
         <tbody>${porU.slice().sort((a,b)=>(b.i.tf??-1)-(a.i.tf??-1)||b.i.total-a.i.total).map(p=>{ const id=p.u.id, n=esc(p.u.nome);
           const c=(key,acid,oc,t,v)=>v?`<a class="kl" ${K(key+id,acid,oc,t+' — '+p.u.nome)}>${v}</a>`:'0';
           return `<tr><td><a href="#unidade" data-u="${id}">${n}</a></td>
-          <td class="n">${c('t',p.r,REAL?by(nm,id):[],REAL?'Acidentes + near miss':'Acidentes',p.i.total)}</td><td class="n">${c('c',by(com,id),[],'Com afastamento',p.i.com)}</td><td class="n">${c('s',by(sem,id),[],'Sem afastamento',p.i.sem)}</td><td class="n">${fmt(p.i.dias)}</td>
-          <td class="n">${c('tr',by(traj,id),[],'Trajeto',by(traj,id).length)}</td><td class="n">${c('rc',by(recl,id),by(reclNM,id),'Reclassificados',by(recl,id).length+by(reclNM,id).length)}</td>
+          <td class="n">${c('t',p.r,[],'Acidentes',p.i.total)}</td><td class="n">${c('c',by(com,id),[],'Com afastamento',p.i.com)}</td><td class="n">${c('s',by(sem,id),[],'Sem afastamento',p.i.sem)}</td><td class="n">${fmt(p.i.dias)}</td>
+          <td class="n">${c('tr',by(traj,id),[],'Trajeto',by(traj,id).length)}</td>${REAL?'':`<td class="n">${c('rc',by(recl,id),by(reclNM,id),'Reclassificados',by(recl,id).length+by(reclNM,id).length)}</td>`}
           <td class="n">${p.i.H?fmt(p.i.H):'<span class="pill warn">sem HHT</span>'}</td><td class="n">${fmt(p.i.tf,2)}${semaforo(p.i.tf,ano?metaDe(id,ano)?.meta_tf:null)}</td><td class="n">${fmt(p.i.tg,0)}</td>
-          <td class="n">${c('nm',[],by(nm,id),'Near miss',by(nm,id).length)}</td><td class="n">${c('tp',by(tmpA,id),by(tmpN,id),'Temporários',by(tmpA,id).length)}</td><td class="n">${c('te',by(terA,id),by(terN,id),'Terceiros',by(terA,id).length)}</td>
+          ${REAL?'':`<td class="n">${c('nm',[],by(nm,id),'Near miss',by(nm,id).length)}</td>`}<td class="n">${c('tp',by(tmpA,id),by(tmpN,id),'Temporários',by(tmpA,id).length)}</td><td class="n">${c('te',by(terA,id),by(terN,id),'Terceiros',by(terA,id).length)}</td>
           <td class="n">${p.dsa?`<span class="${p.dsa.dias>=90?'days-ok':p.dsa.dias<30?'days-bad':''}">${fmt(p.dsa.dias)}</span>`:'—'}</td></tr>`; }).join('')}
-        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${traj.length}</td><td class="n">${recl.length+reclNM.length}</td><td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td><td class="n">${nm.length}</td><td class="n">${tmpA.length}</td><td class="n">${terA.length}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
+        </tbody><tfoot><tr style="font-weight:700"><td>Total</td><td class="n">${I.total}</td><td class="n">${I.com}</td><td class="n">${I.sem}</td><td class="n">${fmt(I.dias)}</td><td class="n">${traj.length}</td>${REAL?'':`<td class="n">${recl.length+reclNM.length}</td>`}<td class="n">${fmt(I.H)}</td><td class="n">${fmt(I.tf,2)}</td><td class="n">${fmt(I.tg,0)}</td>${REAL?'':`<td class="n">${nm.length}</td>`}<td class="n">${tmpA.length}</td><td class="n">${terA.length}</td><td class="n">${dsaG?fmt(dsaG.dias):'—'}</td></tr></tfoot></table></div></div>
       <div class="card c6"><h3>Near miss por unidade</h3><div class="cs">${per} · Incident Report 24h</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMU"></canvas></div></div>
       <div class="card c6"><h3>Near miss mês a mês</h3><div class="cs">${ano||'Selecione um ano'} · unidades do filtro</div><div class="legend"><span><i style="background:${COR.sem}"></i>Near miss</span><span><i style="background:${COR.com}"></i>Incidente</span></div><div class="chart"><canvas id="cNMM"></canvas></div></div>
       <div class="card c5"><h3>Near miss e incidentes por nível</h3><div class="cs">Escala 0 a 4 do Incident Report · ${per}</div><div class="chart"><canvas id="cNMN"></canvas></div></div>
@@ -960,16 +971,15 @@ function viewUnidade(){
   if(!S.f.ano){ const y=anos(); S.f.ano = y[0]?String(y[0]):''; }
   const uid=+S.f.unidade, ano=S.f.ano;
   S.kset={}; const E=S.f.est;
-  const todos = filtra(S.acid,{unidade:uid,classif:S.f.classif,vinc:S.f.vinc,est:E});
+  const REAL = visReal();
+  const todos = filtra(acidVis(),{unidade:uid,classif:S.f.classif,vinc:S.f.vinc,est:E});
   const rows = filtra(todos,{ano});
   let I = indic(rows, hhtDe({ano,unidade:uid}));
   const dsa = diasSemAcidente(uid);
-  const doAnoU = S.acid.filter(a=>a.unidade_id===uid&&(!ano||a.ano===+ano));
+  const doAnoU = acidVis().filter(a=>a.unidade_id===uid&&(!ano||a.ano===+ano));
   const trajU = doAnoU.filter(a=>ehTraj(a)&&passaVinc(a,S.f.vinc)&&passaEst(a,E)), reclU = doAnoU.filter(a=>a.reclassificado&&passaVinc(a,S.f.vinc)&&passaEst(a,E));
   const ocU0 = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&passaVinc(o,S.f.vinc)), ocU = ocU0.filter(o=>passaEstOc(o,E));
   const nmUn = ocU.filter(o=>o.tipo==='Near Miss').length;
-  const REAL = visReal(), nmLU = ocU.filter(o=>o.tipo==='Near Miss');
-  if(REAL) I = somaNM(I, nmLU);
   const terU = doAnoU.filter(a=>ehTerc(a)&&!ehTraj(a)&&passaEst(a,E)), terNU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&ehTerc(o)&&o.tipo==='Near Miss'&&passaEstOc(o,E));
   const tmpU = doAnoU.filter(a=>ehTemp(a)&&!ehTraj(a)&&passaEst(a,E)), tmpNU = S.oc.filter(o=>o.unidade_id===uid&&(!ano||o.ano===+ano)&&ehTemp(o)&&o.tipo==='Near Miss'&&passaEstOc(o,E));
   const nrAU = doAnoU.filter(a=>naoRep(a)&&passaVinc(a,S.f.vinc)), nrOU = ocU0.filter(ocNaoRep);
@@ -982,12 +992,12 @@ function viewUnidade(){
     ${aguU.length?`<div class="note warn" style="margin-bottom:12px"><b>${aguU.length} acidente(s) aguardando confirmação corporativa</b> ficam fora desta visão até serem confirmados. <a class="kl" ${K('agu',aguU,[],'Aguardando confirmação corporativa')}>Ver lista</a></div>`:''}
     <div class="kpis">
       <div class="kpi hero ok"><div class="l">Dias sem acidente com afastamento</div><div class="v">${dsa?fmt(dsa.dias):'—'}</div><div class="h">${dsa?'último em '+fdate(dsa.last):'sem data registrada'}</div></div>
-      <div class="kpi clk" ${K('tot',rows,REAL?nmLU:[],REAL?'Acidentes + near miss':'Acidentes')}><div class="l">${REAL?'Acidentes + near miss':'Acidentes'} ${ano||''} · ${resumoFiltro()}</div><div class="v">${fmt(I.total)}${semaforo(I.total,ano?metaDe(uid,ano)?.meta_acid_total:null)}</div><div class="h">${ultimo?'último: '+(ultimo.data_acidente?fdate(ultimo.data_acidente):ultimo.ano):''}</div></div>
+      <div class="kpi clk" ${K('tot',rows,[],'Acidentes')}><div class="l">Acidentes ${ano||''} · ${resumoFiltro()}</div><div class="v">${fmt(I.total)}${semaforo(I.total,ano?metaDe(uid,ano)?.meta_acid_total:null)}</div><div class="h">${ultimo?'último: '+(ultimo.data_acidente?fdate(ultimo.data_acidente):ultimo.ano):''}</div></div>
       <div class="kpi clk" ${K('com',comU,[],'Com afastamento')}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}${semaforo(I.com,ano?metaDe(uid,ano)?.meta_acid_com:null)}</div><div class="h">${fmt(I.dias)} dias perdidos${ano&&metaDe(uid,ano)?.meta_acid_com!=null?` · meta ${metaDe(uid,ano).meta_acid_com}`:''}</div></div>
       <div class="kpi clk" ${K('sem',semU,[],'Sem afastamento')}><div class="l"><span class="dot" style="background:${COR.sem}"></span>Sem afastamento</div><div class="v">${fmt(I.sem)}</div><div class="h">${I.ni?I.ni+' sem informação':''}</div></div>
       <div class="kpi clk" ${K('traj',trajU,[],'Acidentes de trajeto')}><div class="l">Acidentes de trajeto</div><div class="v">${fmt(trajU.length)}</div><div class="h">${trajU.filter(a=>a.afastamento==='Com afastamento').length} com afastamento · fora do total</div></div>
-      <div class="kpi clk" ${K('recl',reclU,ocU.filter(ocVeioDeAcid),'Reclassificados')}><div class="l">Reclassificados</div><div class="v">${fmt(reclU.length+ocU.filter(ocVeioDeAcid).length)}</div><div class="h">${reclU.length} entre acidentes · ${ocU.filter(ocVeioDeAcid).length} viraram near miss</div></div>
-      <div class="kpi clk" ${K('nm',[],ocU.filter(o=>o.tipo==='Near Miss'),'Near miss')}><div class="l">Near miss</div><div class="v">${fmt(nmUn)}</div><div class="h">${REAL?'no total e na TF · ':''}${I.acid?fmt(nmUn/I.acid,1)+' por acidente':'quase acidentes reportados'}</div></div>
+${REAL?'':`      <div class="kpi clk" ${K('recl',reclU,ocU.filter(ocVeioDeAcid),'Reclassificados')}><div class="l">Reclassificados</div><div class="v">${fmt(reclU.length+ocU.filter(ocVeioDeAcid).length)}</div><div class="h">${reclU.length} entre acidentes · ${ocU.filter(ocVeioDeAcid).length} viraram near miss</div></div>
+      <div class="kpi clk" ${K('nm',[],ocU.filter(o=>o.tipo==='Near Miss'),'Near miss')}><div class="l">Near miss</div><div class="v">${fmt(nmUn)}</div><div class="h">${I.acid?fmt(nmUn/I.acid,1)+' por acidente':'quase acidentes reportados'}</div></div>`}
       <div class="kpi clk" ${K('tmp',tmpU,tmpNU,'Temporários')}><div class="l">Temporários</div><div class="v">${fmt(tmpU.length)}</div><div class="h">acidente(s) · ${tmpNU.length} near miss</div></div>
       <div class="kpi clk" ${K('ter',terU,terNU,'Terceiros')}><div class="l">Terceiros</div><div class="v">${fmt(terU.length)}</div><div class="h">acidente(s) · ${terNU.length} near miss${S.f.vinc==='corp'||S.f.vinc==='sem-terc'?' · fora do total':''}</div></div>
       <div class="kpi clk" ${K('nrep',nrAU,nrOU,'Não reportados')}><div class="l">Não reportados</div><div class="v">${fmt(nrAU.length+nrOU.length)}</div><div class="h">${nrAU.length} acid. · ${nrOU.length} ocorr. · ${E==='rep'?'fora do total':E==='todos'?'incluídos no total':'só eles no total'}</div></div>
@@ -2194,7 +2204,7 @@ function tourGeral(){
     {sel:['#fEst','#fCls','#fVin'],t:'O que entra na conta',html:'<b>Estatística</b>: só os reportados, todos, ou só os não reportados.<br><b>Classificação</b>: sem trajeto, todas, ou um tipo específico.<br><b>Vínculo</b>: só próprios, com ou sem temporários e terceiros.'},
     {sel:'details.adv > summary',t:'Mais filtros',html:'Abre filtros extras: afastamento, reclassificados, turno, área, local, tipo de acidente, natureza da lesão, parte do corpo, agente causador e nº da AAT. Quando algum está ligado, aparece um aviso com quantos.'},
     {sel:'.kpis .kpi.hero',t:'Total de acidentes',html:'É o número principal, seguindo os filtros acima. <b>Passe o mouse</b> em qualquer número para ver quais registros ele conta, ou <b>clique</b> para abrir a lista com a AAT de cada um.'},
-    {sel:['.kpi[data-k="traj"]','.kpi[data-k="nm"]','.kpi[data-k="tmp"]','.kpi[data-k="ter"]','.kpi[data-k="cs"]'],t:'Fora do total',html:'<b>Trajeto</b> e <b>casos suspeitos</b> ficam sempre à parte, só para acompanhamento. <b>Temporários</b>, <b>terceiros</b> e <b>não reportados</b> ficam fora na visão corporativa e entram na <b>visão real</b>, com etiqueta. O <b>near miss</b> também só entra no total (e na Taxa de Frequência) na visão real.'},
+    {sel:['.kpi[data-k="traj"]','.kpi[data-k="nm"]','.kpi[data-k="tmp"]','.kpi[data-k="ter"]','.kpi[data-k="cs"]'],t:'Fora do total',html:'<b>Trajeto</b> e <b>casos suspeitos</b> ficam sempre à parte, só para acompanhamento. <b>Temporários</b>, <b>terceiros</b> e <b>não reportados</b> ficam fora na visão corporativa e entram na <b>visão real</b>, com etiqueta. Na <b>visão real</b> a reclassificação não vale: o acidente conta como aconteceu, inclusive os que a corporação reclassificou como near miss, e os cards de near miss e reclassificados saem.'},
     {sel:'#side',t:'Menu',lado:'dir',fixo:true,html:'O menu leva às outras telas. Use o ☰ para abrir ou recolher. Para voltar à tela inicial, clique em <b>Início</b>.'}
   ],'geral');
 }

@@ -1371,7 +1371,8 @@ function viewOcForm(id){
   $('#content').innerHTML = `<form class="form" id="fOc" novalidate>
     <div class="note warn"><b>Não informe dados pessoais:</b> nome, matrícula, idade ou CID. Para a pessoa envolvida, use no máximo as iniciais na observação.</div>
     <div class="fs"><h3><span class="num">1</span>Categoria</h3><div class="row">
-      <div class="f full"><span>Tipo <em>*</em></span>${radio('tipo',L.oc_tipo,v.tipo)}<small>Near miss = quase acidente, sem lesão. Incidente = houve lesão ou dano.</small></div>
+      <div class="f full" id="ocTipoBox" ${o&&ocVeioDeAcid(o)?'style="display:none"':''}><span>Tipo <em>*</em></span>${radio('tipo',L.oc_tipo,v.tipo)}<small>Near miss = quase acidente, sem lesão. Incidente = houve lesão ou dano.</small></div>
+       <div class="f full" id="ocTipoAc" ${o&&ocVeioDeAcid(o)?'':'style="display:none"'}><span>Tipo</span><div><span class="pill com">Acidente</span> <span class="pill warn">Near miss na corporativa</span></div><small>Era um acidente e foi reclassificado. Na visão real e nas listas conta como acidente; só a visão corporativa conta como near miss. Para mudar, use a seção 5 · Reclassificação.</small></div>
       <label class="f"><span>Unidade <em>*</em></span><select name="unidade_id" required ${unis.length>1?'':'disabled'}>${unis.map(u=>`<option value="${u.id}" ${u.id===v.unidade_id?'selected':''}>${esc(u.nome)}</option>`).join('')}</select></label>
       <label class="f"><span>Data da ocorrência <em>*</em></span><input type="date" name="data_ocorrencia" value="${v.data_ocorrencia||''}" max="${hoje()}" required></label>
       <label class="f"><span>Hora</span><input type="time" name="hora" value="${(v.hora||'').slice(0,5)}"></label>
@@ -1425,7 +1426,7 @@ function viewOcForm(id){
   F.aat.addEventListener('input',()=>{ autoA=false; $('#ocAatHint').textContent='Mesma numeração dos acidentes da unidade · formato 001/ANO'; });
   F.aat.addEventListener('blur',()=>{ if(F.aat.value) F.aat.value=normalizaAAT(F.aat.value, anoOc()); });
   F.unidade_id.addEventListener('change',sugA); F.data_ocorrencia.addEventListener('change',sugA); sugA();
-  if(F.era_acid) F.era_acid.addEventListener('change',()=>{ $('#ocReclBox').style.display=F.era_acid.checked?'':'none'; });
+  if(F.era_acid) F.era_acid.addEventListener('change',()=>{ const c=F.era_acid.checked; $('#ocReclBox').style.display=c?'':'none'; $('#ocTipoBox').style.display=c?'none':''; $('#ocTipoAc').style.display=c?'':'none'; });
   if($('#ocDel')) $('#ocDel').onclick=async()=>{ if(!confirm('Excluir esta ocorrência? Não dá para desfazer.')) return;
     try{ await DB.delOc(o.id); S.oc=S.oc.filter(x=>x.id!==o.id); toast('Ocorrência excluída'); location.hash='#registros/oc'; }catch(e){ toast(errMsg(e),true); } };
   F.onsubmit=async ev=>{ ev.preventDefault();
@@ -1442,7 +1443,7 @@ function viewOcForm(id){
       parte_corpo:val('parte_corpo'), natureza:val('natureza'), acoes:val('acoes'), status_acao:rv('status_acao')||'Aberta', observacao:val('observacao') };
     x.ano=+x.data_ocorrencia.slice(0,4); x.mes=+x.data_ocorrencia.slice(5,7);
     x.aat=F.aat.value?normalizaAAT(F.aat.value, String(x.ano)):null;
-    if(S.colOcRecl){ if(F.era_acid.checked){ const d=F.rc_dias.value;
+    if(S.colOcRecl){ if(F.era_acid.checked){ const d=F.rc_dias.value; x.tipo='Near Miss';
         x.reclass_de='Acidente '+(rv('rc_classif')||'Típico')+' · '+(rv('rc_af')||NI)+(d!==''?' · '+(+d)+' dia(s)':'');
         x.reclass_data=F.rc_data.value||hoje(); x.reclass_motivo=F.rc_motivo.value.trim()||null;
       } else { x.reclass_de=null; x.reclass_data=null; x.reclass_motivo=null;

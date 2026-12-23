@@ -84,6 +84,7 @@ input,select,textarea{border:1px solid var(--line-2);border-radius:8px;padding:8
 input:focus,select:focus,textarea:focus{border-color:var(--s1);box-shadow:0 0 0 3px rgba(0,51,160,.15)}
 textarea{min-height:76px;resize:vertical}
 .btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line-2);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600;white-space:nowrap}
+.f.chk{display:flex;flex-direction:row;align-items:flex-start;gap:10px;cursor:pointer}.f.chk input{width:auto;margin-top:5px;flex:none}.f.chk span{font-weight:400;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink,#1f2a44)}
 /* transições suaves */
 .btn,.tbtn,.tabs a,.side nav a,.tile,.kpi.clk,.chip{transition:background-color .18s ease,border-color .18s ease,color .18s ease,box-shadow .18s ease,transform .12s ease}
 .btn:active,.tbtn:active,.tile:active,.kpi.clk:active,.chip:active{transform:scale(.97)}
@@ -1401,6 +1402,16 @@ function viewOcForm(id){
       <div class="f full"><span>Status da ação</span>${radio('status_acao',L.oc_status,v.status_acao)}</div>
       <label class="f full"><span>Observação</span><input name="observacao" value="${esc(v.observacao||'')}"></label>
     </div></div>
+    ${S.colOcRecl?(()=>{ const og=(o&&ocVeioDeAcid(o))?(origDe(o.reclass_de||o.observacao)||{}):{}; const on=!!(o&&ocVeioDeAcid(o));
+      return `<div class="fs"><h3><span class="num">5</span>Reclassificação</h3><div class="row">
+      <label class="f full chk"><input type="checkbox" name="era_acid" ${on?'checked':''}> <span>Este registro <b>era um acidente</b> e foi reclassificado (ex.: pela corporação). Na <b>visão real</b> ele volta a contar como acidente, com os dados de antes.</span></label>
+      <div id="ocReclBox" class="row" style="grid-column:1/-1;${on?'':'display:none'}">
+        <div class="f full"><span>Classificação antes</span>${radio('rc_classif',L.classificacao,og.classificacao||'Típico')}</div>
+        <div class="f full"><span>Afastamento antes</span>${radio('rc_af',['Com afastamento','Sem afastamento',NI],og.afastamento||NI)}</div>
+        <label class="f"><span>Dias perdidos antes</span><input type="number" min="0" name="rc_dias" value="${og.dias??''}"></label>
+        <label class="f"><span>Data da reclassificação</span><input type="date" name="rc_data" value="${esc((o&&o.reclass_data)||'')}"></label>
+        <label class="f full"><span>Motivo</span><input name="rc_motivo" value="${esc((o&&o.reclass_motivo)||'')}" placeholder="ex.: corporação reclassificou como near miss após a análise"></label>
+      </div></div></div>`; })():''}
     ${ro?'':`<div class="actions">${o?'<button type="button" class="btn danger" id="ocDel" style="margin-right:auto">Excluir</button>':''}<a class="btn" href="#registros/oc">Cancelar</a><button class="btn pri" id="ocSave">${o?'Salvar alterações':'Registrar ocorrência'}</button></div>`}
   </form>`;
   const F=$('#fOc');
@@ -1412,6 +1423,7 @@ function viewOcForm(id){
   F.aat.addEventListener('input',()=>{ autoA=false; $('#ocAatHint').textContent='Mesma numeração dos acidentes da unidade · formato 001/ANO'; });
   F.aat.addEventListener('blur',()=>{ if(F.aat.value) F.aat.value=normalizaAAT(F.aat.value, anoOc()); });
   F.unidade_id.addEventListener('change',sugA); F.data_ocorrencia.addEventListener('change',sugA); sugA();
+  if(F.era_acid) F.era_acid.addEventListener('change',()=>{ $('#ocReclBox').style.display=F.era_acid.checked?'':'none'; });
   if($('#ocDel')) $('#ocDel').onclick=async()=>{ if(!confirm('Excluir esta ocorrência? Não dá para desfazer.')) return;
     try{ await DB.delOc(o.id); S.oc=S.oc.filter(x=>x.id!==o.id); toast('Ocorrência excluída'); location.hash='#registros/oc'; }catch(e){ toast(errMsg(e),true); } };
   F.onsubmit=async ev=>{ ev.preventDefault();
@@ -1428,6 +1440,11 @@ function viewOcForm(id){
       parte_corpo:val('parte_corpo'), natureza:val('natureza'), acoes:val('acoes'), status_acao:rv('status_acao')||'Aberta', observacao:val('observacao') };
     x.ano=+x.data_ocorrencia.slice(0,4); x.mes=+x.data_ocorrencia.slice(5,7);
     x.aat=F.aat.value?normalizaAAT(F.aat.value, String(x.ano)):null;
+    if(S.colOcRecl){ if(F.era_acid.checked){ const d=F.rc_dias.value;
+        x.reclass_de='Acidente '+(rv('rc_classif')||'Típico')+' · '+(rv('rc_af')||NI)+(d!==''?' · '+(+d)+' dia(s)':'');
+        x.reclass_data=F.rc_data.value||hoje(); x.reclass_motivo=F.rc_motivo.value.trim()||null;
+      } else { x.reclass_de=null; x.reclass_data=null; x.reclass_motivo=null;
+        if(/^Reclassificado de acidente/.test(x.observacao||'')) x.observacao=x.observacao.replace(/^Reclassificado de acidente[^.]*\.?\s*/,'')||null; } }
     if(x.aat){ const p=aatNum(x.aat);
       if(!p && !confirm(`A AAT "${x.aat}" não está no formato 001/ANO.\n\nSalvar mesmo assim?`)) return;
       if(p && p.ano!==x.ano && !confirm(`A AAT ${x.aat} é de ${p.ano}, mas a ocorrência é de ${x.ano}. A numeração reinicia a cada ano.\n\nSalvar mesmo assim?`)) return;
@@ -2253,6 +2270,7 @@ async function carregar(){
   S.unidades.sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
   S.acid.forEach(a=>{ a.dias_perdidos = a.dias_perdidos==null?null:+a.dias_perdidos; });
   S.colRep = S.demo || S.acid.some(a=>'reportavel' in a);
+  S.colOcRecl = S.demo || (S.oc||[]).some(o=>'reclass_de' in o);
   S.colAg = S.demo || S.acid.some(a=>'aguardando_corp' in a);
   S.colAat = S.demo || S.acid.some(a=>'aat' in a);
   if(!S.fa) S.fa = FA0();

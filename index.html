@@ -337,6 +337,9 @@ table.aud details summary{cursor:pointer;color:var(--brand-2);font-weight:600}
   .demo{padding:8px 14px}
 }
 @media print{.side,.mobilebar,.demo,.filters,.btn{display:none!important}.app{display:block}}
+.pdf-head{display:none}
+@media print{ .no-print{display:none!important} .pdf-head{display:block;border-bottom:2px solid var(--brand);padding:0 0 8px;margin:0 0 14px} .ph-t{font-size:18px;font-family:'Barlow Condensed',sans-serif} .ph-s{font-size:12px;color:#555}
+  .card,.kpi,canvas{break-inside:avoid} *{-webkit-print-color-adjust:exact;print-color-adjust:exact} @page{size:A4 landscape;margin:10mm} }
 </style>
 </head>
 <body>
@@ -847,6 +850,25 @@ function bindFilters(rerender){
 /* =====================================================================
    VIEW: PANORAMA GERAL
    ===================================================================== */
+/* ---------- Salvar PDF (Panorama e Por unidade): cabeçalho só na impressão ---------- */
+function nomeVisao(){ const F=S.f;
+  if(F.est==='rep'&&F.classif==='sem-trajeto'&&F.vinc==='corp') return 'Visão corporativa';
+  if(visReal()&&F.classif==='sem-trajeto') return 'Visão real';
+  return 'Visão personalizada'; }
+function botaoPDF(tela, uid){
+  const vis=nomeVisao(), ano=S.f.ano||'Todos os anos', onde=uid?uNome(uid):'Todas as unidades';
+  const agora=new Date(), quando=agora.toLocaleDateString('pt-BR')+' às '+agora.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  const quem=apelido()||(S.user&&S.user.email)||'';
+  const c=$('#content'); const velho=c.querySelector('.pdf-head'); if(velho) velho.remove();
+  c.insertAdjacentHTML('afterbegin', `<div class="pdf-head"><div class="ph-t">SIGAC · ${esc(tela)} · <b>${esc(vis)}</b></div>
+    <div class="ph-s">${esc(onde)} · Ano: ${esc(String(ano))} · ${esc(resumoFiltro())}</div>
+    <div class="ph-s">Gerado em ${quando}${quem?' por '+esc(quem):''}</div></div>`);
+  const acoes=$('#pgActions'); const b0=acoes.querySelector('#btnPdf'); if(b0) b0.remove();
+  acoes.insertAdjacentHTML('beforeend', `<button class="btn pri" id="btnPdf" title="Abre a janela de impressão; escolha Salvar como PDF">Salvar PDF</button>`);
+  $('#btnPdf').onclick=()=>{ const t=document.title;
+    document.title=['SIGAC',tela,vis,onde,ano,hoje()].join(' - ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w .-]/g,'');
+    window.print(); document.title=t; };
+}
 function viewGeral(){
   if(!S.f.ano){ const y=anos(); S.f.ano = y.includes(new Date().getFullYear()) ? String(new Date().getFullYear()) : (y[0]?String(y[0]):''); }
   const ano=S.f.ano, F=S.f, A=S.fa;
@@ -881,7 +903,7 @@ function viewGeral(){
     ${isAdmin()&&!S.demo&&(()=>{const u=ultimoBackup(); return !u||Date.now()-new Date(u)>7*864e5;})()?'<div class="note warn"><b>Backup:</b> faz mais de 7 dias (ou nunca) que o backup foi baixado neste computador. <a href="#admin">Fazer backup agora</a></div>':''}
     ${!seeAll()?'<div class="note">Você está vendo apenas a(s) sua(s) unidade(s). O comparativo completo aparece para administradores e gestores.</div>':''}
     ${agu.length?`<div class="note warn" style="margin-bottom:12px"><b>${agu.length} acidente(s) aguardando confirmação corporativa</b> ficam fora desta visão até serem confirmados (marque "Sim" em "Entra na estatística corporativa?"). <a class="kl" ${K('agu',agu,[],'Aguardando confirmação corporativa — '+per)}>Ver lista</a></div>`:''}
-    <div class="note" style="margin-bottom:12px">Passe o mouse sobre um número para ver quais registros ele conta; clique para abrir a lista com a AAT de cada um.</div>
+    <div class="note no-print" style="margin-bottom:12px">Passe o mouse sobre um número para ver quais registros ele conta; clique para abrir a lista com a AAT de cada um.</div>
     <div class="kpis">
       <div class="kpi hero clk" ${K('tot',rows,[],'Acidentes — '+per)}><div class="l">Acidentes · ${per}</div><div class="v">${fmt(I.total)}</div><div class="h">${REAL?'como aconteceu (sem reclassificação) · ':''}${resumoFiltro()} · ${unis.length} unidade(s)</div></div>
       <div class="kpi clk" ${K('com',com,[],'Com afastamento — '+per)}><div class="l"><span class="dot" style="background:${COR.com}"></span>Com afastamento</div><div class="v">${fmt(I.com)}</div><div class="h">${I.total?fmt(I.com*100/I.total,0)+'% dos acidentes':''}</div></div>
@@ -948,6 +970,7 @@ ${REAL?'':`      <div class="kpi clk" ${K('recl',recl,reclNM,'Reclassificados �
   if(ano) nmStack('cNMM', MESES, MESES.map((m,i)=>ocAno.filter(o=>o.mes===i+1))); else $('#cNMM').parentElement.innerHTML='<div class="empty">Escolha um ano no filtro.</div>';
   nivelChart('cNMN', ocAno);
   hbar('cNML', topN(countBy(nm,'local_ocorrencia'),8), COR.sem, 'Near miss');
+  botaoPDF('Panorama geral', A.uni?+A.uni:0);
 }
 function nivelChart(id, oc){
   const el=document.getElementById(id); if(!el) return;
@@ -1039,6 +1062,7 @@ ${REAL?'':`      <div class="kpi clk" ${K('recl',reclU,ocU.filter(ocVeioDeAcid),
   if(ano) nmStack('cNMM', MESES, MESES.map((m,i)=>ocU.filter(o=>o.mes===i+1))); else $('#cNMM').parentElement.innerHTML='<div class="empty">Escolha um ano no filtro.</div>';
   hbar('cNML', topN(countBy(ocU.filter(o=>o.tipo==='Near Miss'),'local_ocorrencia'),8), COR.sem, 'Near miss');
   nivelChart('cNMN', ocU);
+  botaoPDF('Por unidade', uid);
 }
 
 /* =====================================================================

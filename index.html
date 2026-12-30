@@ -511,6 +511,9 @@ function supaDB(){
       if(f.de) q=q.gte('quando',f.de+'T00:00:00'); if(f.ate) q=q.lte('quando',f.ate+'T23:59:59'); if(f.email) q=q.eq('email',f.email);
       if(f.acao) q=q.eq('acao',f.acao); if(f.tabela) q=q.in('tabela',f.tabela.split(',')); return chk(await q); },
     async evento(acao,resumo){ try{ await sb.rpc('registrar_evento',{p_acao:acao,p_resumo:resumo}); }catch(e){} },
+    async modelo(nome){ const {data,error}=await sb.storage.from('modelos').download(nome); if(error) throw error; return await data.arrayBuffer(); },
+    async enviarModelo(nome,file){ const {error}=await sb.storage.from('modelos').upload(nome,file,{upsert:true,contentType:file.type||'application/octet-stream'}); if(error) throw error; },
+    async modelosInfo(){ const {data,error}=await sb.storage.from('modelos').list('',{limit:50}); if(error) throw error; return data||[]; },
   };
 }
 
@@ -567,6 +570,9 @@ function demoDB(){
     async delPerfil(email){ d.perfis=d.perfis.filter(p=>p.email!==email); save(); },
     async auditoria(f={}){ let a=demoAud(); return a.filter(x=>(!f.de||x.quando.slice(0,10)>=f.de)&&(!f.ate||x.quando.slice(0,10)<=f.ate)&&(!f.email||x.email===f.email)&&(!f.acao||x.acao===f.acao)&&(!f.tabela||f.tabela.split(',').includes(x.tabela))); },
     async evento(acao,resumo){ demoLog({acao,resumo}); },
+    async modelo(nome){ const r=await fetch('modelos/'+nome); if(!r.ok) throw new Error('Modelo não encontrado: '+nome); return await r.arrayBuffer(); },
+    async enviarModelo(){ throw new Error('Na demonstração os modelos não podem ser trocados.'); },
+    async modelosInfo(){ return DOCS.map(d=>({name:d.arq})); },
     verComo(email){ d.verComo=email; save(); location.reload(); },
     get raw(){ return d; }
   };
@@ -1166,6 +1172,196 @@ function sel(name, list, val, {req=false, outro=true, vazio='Selecione…'}={}){
     <input class="hidden" data-for="${name}" placeholder="Especifique">`;
 }
 function sugestoes(campo, uid){ return [...new Set(S.acid.filter(a=>!uid||a.unidade_id===uid).map(a=>a[campo]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt')); }
+
+/* =====================================================================
+   GERAR DOCUMENTOS (30/12/2026) — preenche os modelos da empresa
+   Modelos ficam no Supabase Storage (bucket privado "modelos").
+   Dado pessoal: só a CHAPA, digitada na hora e nunca salva no banco.
+   ===================================================================== */
+const DOCS=[
+  {id:'r24', nome:'Incident Report (24 horas)',            arq:'incident_report_24h.docx',        ext:'docx', base:'Incident Report 24h'},
+  {id:'i5',  nome:'Incident Investigation Report (5 dias)', arq:'investigation_report_5d.docx',    ext:'docx', base:'Incident Investigation Report 5 days'},
+  {id:'p7',  nome:'Incident Presentation (7 dias)',         arq:'incident_presentation_7d.pptx',   ext:'pptx', base:'Incident Presentation 7 days'},
+  {id:'fm',  nome:'FM-055 · Análise de Acidente do Trabalho', arq:'fm055_analise_acidente.xlsx',  ext:'xlsx', base:'FM-055 Analise de Acidente'}];
+const MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+let _jszip=null;
+function carregaJSZip(){ if(window.JSZip) return Promise.resolve(window.JSZip); if(_jszip) return _jszip;
+  _jszip=new Promise((ok,erro)=>{ const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    sc.onload=()=>ok(window.JSZip); sc.onerror=()=>{ _jszip=null; erro(new Error('Não foi possível carregar o gerador (sem internet?)')); }; document.head.appendChild(sc); });
+  return _jszip; }
+const _p2=n=>String(n).padStart(2,'0');
+const dataPonto=iso=>iso?iso.slice(8,10)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4):'';
+const dataBarra=iso=>iso?iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4):'';
+function valoresDoc(a0, extra){
+  const a=acidOriginal(a0);                      // o documento descreve o que aconteceu (antes de qualquer reclassificação)
+  const hj=new Date(), hoje_=hj.getFullYear()+'-'+_p2(hj.getMonth()+1)+'-'+_p2(hj.getDate());
+  const vinc=a.vinculo||'Próprio', trajeto=a.classificacao==='Trajeto';
+  const parte=[a.parte_corpo,a.parte_corpo_detalhe,a.lado&&a.lado!=='Não se aplica'?a.lado:''].filter(Boolean).join(' · ');
+  const tf=a.tempo_funcao||'';
+  const dow=a.data_acidente?['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'][new Date(a.data_acidente+'T12:00:00').getDay()]:'';
+  const fr= vinc==='Terceiro' ? '' : (vinc==='Temporário'||a.afastamento!=='Com afastamento') ? 'Fr1t' : 'Fr0t';
+  const acoes=String(a.acoes||'').split(/\r?\n/).map(x=>x.replace(/^\s*[-•\d.)]+\s*/,'').trim()).filter(Boolean);
+  const chapa=(extra.chapa||'').trim();
+  return { a, chapa, chapaTxt: chapa?('Chapa '+chapa):'', unidade:uNome(a.unidade_id), aat:a.aat||'',
+    dataP:dataPonto(a.data_acidente), dataB:dataBarra(a.data_acidente), hora:(a.hora||'').slice(0,5), hojeP:dataPonto(hoje_),
+    local:a.local_acidente||'', funcao:a.ocupacao||'', setor:a.area_colaborador||'', turno:a.turno||'', parte, natureza:a.natureza_lesao||'',
+    agente:a.agente_causador||'', tipo:a.tipo_acidente||'', descricao:a.descricao||'', causa:a.causa_raiz||'', acoes, fr, dow,
+    dias:a.dias_perdidos!=null?String(a.dias_perdidos):'', debit:a.dias_debitados!=null?String(a.dias_debitados):'',
+    cb:{ incident:true, temp:vinc==='Temporário', ext:vinc==='Terceiro', fr0t:fr==='Fr0t', fr1t:fr==='Fr1t',
+         st_perm:vinc==='Próprio', st_temp:vinc==='Temporário', st_ext:vinc==='Terceiro',
+         sh_early:a.turno==='1º turno', sh_late:a.turno==='2º turno', sh_night:a.turno==='3º turno', sh_normal:a.turno==='Administrativo',
+         tm_mes:tf==='3 a 12 meses', tm_ano:/ano/.test(tf) },
+    trajeto };
+}
+/* ---------- Word: controles de conteúdo marcados com a tag "sg:<campo>" ---------- */
+const NS_W='http://schemas.openxmlformats.org/wordprocessingml/2006/main', NS_W14='http://schemas.microsoft.com/office/word/2010/wordml';
+function preencheDocxXml(xml, campos){
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const sdts=[...doc.getElementsByTagNameNS(NS_W,'sdt')];
+  for(const sdt of sdts){
+    const pr=[...sdt.childNodes].find(n=>n.localName==='sdtPr'); if(!pr) continue;
+    const tagEl=[...pr.childNodes].find(n=>n.localName==='tag'); const tag=tagEl&&tagEl.getAttributeNS(NS_W,'val'); if(!tag||!tag.startsWith('sg:')) continue;
+    const key=tag.slice(3), cont=[...sdt.childNodes].find(n=>n.localName==='sdtContent'); if(!cont) continue;
+    const cbx=pr.getElementsByTagNameNS(NS_W14,'checkbox')[0];
+    if(cbx){
+      if(!campos.cb[key.replace(/^cb_/,'')]) continue;
+      const chk=cbx.getElementsByTagNameNS(NS_W14,'checked')[0]; if(chk) chk.setAttributeNS(NS_W14,'w14:val','1');
+      const st=cbx.getElementsByTagNameNS(NS_W14,'checkedState')[0]; const ch=st?String.fromCharCode(parseInt(st.getAttributeNS(NS_W14,'val')||'2612',16)):'☒';
+      const t=cont.getElementsByTagNameNS(NS_W,'t')[0]; if(t) t.textContent=ch;
+      continue;
+    }
+    const val=campos.txt[key]; if(val==null||val==='') continue;
+    const ph=[...pr.childNodes].find(n=>n.localName==='showingPlcHdr'); if(ph) pr.removeChild(ph);
+    const runs=[...cont.getElementsByTagNameNS(NS_W,'r')]; if(!runs.length) continue;
+    const r0=runs[0];
+    runs.slice(1).forEach(r=>r.parentNode.removeChild(r));
+    [...r0.childNodes].forEach(n=>{ if(n.localName!=='rPr') r0.removeChild(n); });
+    const rpr=[...r0.childNodes].find(n=>n.localName==='rPr');
+    if(rpr){ const rs=[...rpr.childNodes].find(n=>n.localName==='rStyle'); if(rs) rpr.removeChild(rs); }
+    String(val).split('\n').forEach((linha,i)=>{
+      if(i){ r0.appendChild(doc.createElementNS(NS_W,'w:br')); }
+      const t=doc.createElementNS(NS_W,'w:t'); t.setAttribute('xml:space','preserve'); t.textContent=linha; r0.appendChild(t);
+    });
+  }
+  return new XMLSerializer().serializeToString(doc);
+}
+function camposWord(v, docId){
+  if(docId==='r24') return { cb:v.cb, txt:{ rep_data:v.hojeP, chapa:v.chapa, divisao:v.setor, atividade:v.funcao?('Função: '+v.funcao):'', workplace:v.local,
+    descricao:v.descricao, partes:v.parte, natureza:v.natureza, local:v.local, data:v.dataP, hora:v.hora } };
+  const txt={ descricao:v.descricao };
+  v.acoes.slice(0,5).forEach((x,i)=>txt['acao'+(i+1)]=x);
+  if(v.acoes.length>5) txt.acao5=v.acoes.slice(4).join('\n');
+  return { cb:{}, txt };
+}
+/* ---------- PowerPoint: marcadores {{CAMPO}} no texto ---------- */
+const xmlEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function preenchePptxXml(xml, v){
+  const m={ CHAPA:v.chapaTxt, DATA:v.dataP, UNIDADE:v.unidade, FUNCAO:v.funcao, LOCAL:v.local, HORA:v.hora, TURNO:v.turno, PARTES:v.parte,
+    NATUREZA:v.natureza, FR:v.fr, DESCRICAO:v.descricao.replace(/\s*\n\s*/g,' '), CAUSA:v.causa.replace(/\s*\n\s*/g,' '), ACOES:v.acoes.join(' · ') };
+  return xml.replace(/\{\{([A-Z]+)\}\}/g,(_,k)=>xmlEsc(m[k]||''));
+}
+/* ---------- Excel (FM-055): células fixas ---------- */
+const NS_X='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const colNum=ref=>ref.replace(/\d+/g,'').split('').reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
+function preencheXlsxXml(xml, v){
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const data=doc.getElementsByTagNameNS(NS_X,'sheetData')[0];
+  const set=(ref,val)=>{ if(val==null||val==='') return;
+    const rn=+ref.replace(/\D/g,'');
+    let row=[...data.getElementsByTagNameNS(NS_X,'row')].find(r=>+r.getAttribute('r')===rn);
+    if(!row){ row=doc.createElementNS(NS_X,'row'); row.setAttribute('r',rn);
+      const depois=[...data.getElementsByTagNameNS(NS_X,'row')].find(r=>+r.getAttribute('r')>rn); data.insertBefore(row,depois||null); }
+    let c=[...row.getElementsByTagNameNS(NS_X,'c')].find(x=>x.getAttribute('r')===ref);
+    if(!c){ c=doc.createElementNS(NS_X,'c'); c.setAttribute('r',ref);
+      const depois=[...row.getElementsByTagNameNS(NS_X,'c')].find(x=>colNum(x.getAttribute('r'))>colNum(ref)); row.insertBefore(c,depois||null); }
+    while(c.firstChild) c.removeChild(c.firstChild);
+    if(/^\d+$/.test(String(val))){ c.removeAttribute('t'); const vv=doc.createElementNS(NS_X,'v'); vv.textContent=String(val); c.appendChild(vv); return; }
+    c.setAttribute('t','inlineStr'); const is=doc.createElementNS(NS_X,'is'), t=doc.createElementNS(NS_X,'t');
+    t.setAttribute('xml:space','preserve'); t.textContent=String(val); is.appendChild(t); c.appendChild(is);
+  };
+  const ter=v.cb.ext;
+  set('Q2',v.aat); set(ter?'K3':'F3','X'); set(v.trajeto?'D9':'D7','X');
+  if(v.a.afastamento==='Com afastamento') set('J9','X'); else if(v.a.afastamento==='Sem afastamento') set('J7','X');
+  set('P11',v.turno); set('C13',v.setor); set('H13',v.funcao); set('P13',v.chapa);
+  set('J16',v.dataB); set('J17',v.dataB); set('G18',v.hora); set('G20',v.dow); set('J19',v.dias); set('J20',v.debit); set('L16',v.local);
+  set('B47',v.descricao); v.acoes.slice(0,9).forEach((x,i)=>set('B'+(78+i),x));
+  set('E88',v.natureza); set('E89',v.parte); set('E90',v.agente); set('E91',v.tipo);
+  // limpa fórmulas em cache para o Excel recalcular ao abrir
+  return new XMLSerializer().serializeToString(doc);
+}
+async function geraArquivo(d, v){
+  const JSZip=await carregaJSZip();
+  const zip=await JSZip.loadAsync(await DB.modelo(d.arq));
+  if(d.ext==='docx'){ const f='word/document.xml'; zip.file(f, preencheDocxXml(await zip.file(f).async('string'), camposWord(v,d.id))); }
+  if(d.ext==='pptx'){ for(const f of Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n))) zip.file(f, preenchePptxXml(await zip.file(f).async('string'), v)); }
+  if(d.ext==='xlsx'){ const f=Object.keys(zip.files).find(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)); zip.file(f, preencheXlsxXml(await zip.file(f).async('string'), v)); }
+  const blob=await zip.generateAsync({type:'blob',mimeType:MIME[d.ext],compression:'DEFLATE'});
+  const ymd=(v.a.data_acidente||'').replace(/-/g,'');
+  const nome=[ymd, d.base, v.chapa?('Chapa '+v.chapa):'', v.unidade].filter(Boolean).join('_').replace(/[\\/:*?"<>|]/g,'-')+'.'+d.ext;
+  return {nome, blob};
+}
+function baixa(nome,blob){ const u=URL.createObjectURL(blob), l=document.createElement('a'); l.href=u; l.download=nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); }
+async function salvaArquivos(arqs){
+  if(window.showDirectoryPicker){
+    let pasta;
+    try{ pasta=await window.showDirectoryPicker({id:'sigac-docs', mode:'readwrite', startIn:'documents'}); }
+    catch(e){ if(e&&e.name==='AbortError') return {cancelado:true}; pasta=null; }
+    if(pasta){ for(const f of arqs){ const h=await pasta.getFileHandle(f.nome,{create:true}); const w=await h.createWritable(); await w.write(f.blob); await w.close(); }
+      return {pasta:pasta.name}; }
+  }
+  arqs.forEach((f,i)=>setTimeout(()=>baixa(f.nome,f.blob),i*400));
+  return {downloads:true};
+}
+function abrirGerarDocs(a){
+  let m=$('#modal'); if(!m){ m=document.createElement('div'); m.id='modal'; document.body.appendChild(m); }
+  const temPasta=!!window.showDirectoryPicker;
+  m.innerHTML=`<div class="mbox" role="dialog" aria-label="Gerar documentos" style="max-width:620px"><div class="mhead"><div><h3>Gerar documentos</h3>
+      <div class="cs">${a.aat?'AAT '+esc(a.aat)+' · ':''}${esc(uNome(a.unidade_id))} · ${a.data_acidente?fdate(a.data_acidente):a.ano}</div></div><button class="btn sm" id="mClose" aria-label="Fechar">✕</button></div>
+    <div class="mbody"><form id="fDocs" novalidate>
+      <div class="f full"><span>Documentos</span>${DOCS.map(d=>`<label class="chk" style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" name="doc" value="${d.id}" checked style="width:auto"> ${esc(d.nome)}</label>`).join('')}</div>
+      <label class="f full" style="margin-top:10px"><span>Chapa do colaborador</span><input name="chapa" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="ex.: 12345"></label>
+      <div class="note" style="margin-top:8px">A chapa entra só nos documentos e <b>não é salva</b> no SIGAC. Não informe nome, iniciais, CPF ou CID.</div>
+      <div class="note" style="margin-top:8px">Os dados vêm do registro salvo. Campos que o SIGAC não tem (testemunhas, primeiros socorros, equipe de investigação, 5 porquês etc.) ficam em branco para completar no arquivo.</div>
+      <div id="docErr" class="err" aria-live="polite" style="margin-top:8px"></div>
+      <div class="actions" style="margin-top:12px"><button class="btn pri" id="btnGera" type="submit">${temPasta?'Escolher pasta e gerar':'Gerar e baixar'}</button></div>
+    </form></div></div>`;
+  m.className='show';
+  const fechar=()=>{ m.className=''; m.innerHTML=''; document.removeEventListener('keydown',esc_); };
+  const esc_=e=>{ if(e.key==='Escape') fechar(); };
+  document.addEventListener('keydown',esc_); $('#mClose').onclick=fechar; m.onclick=e=>{ if(e.target===m) fechar(); };
+  const F=$('#fDocs');
+  F.chapa.oninput=()=>{ F.chapa.value=F.chapa.value.replace(/[^\dA-Za-z.-]/g,''); $('#docErr').textContent=''; };
+  F.onsubmit=async e=>{ e.preventDefault();
+    const ids=[...F.querySelectorAll('input[name=doc]:checked')].map(x=>x.value);
+    if(!ids.length){ $('#docErr').textContent='Marque pelo menos um documento.'; return; }
+    const b=$('#btnGera'); b.disabled=true; b.textContent='Gerando…';
+    try{
+      const v=valoresDoc(a,{chapa:F.chapa.value});
+      const arqs=[]; const falhas=[];
+      for(const d of DOCS.filter(d=>ids.includes(d.id))){ try{ arqs.push(await geraArquivo(d,v)); }catch(err){ falhas.push(d.nome+': '+(err.message||err)); } }
+      if(!arqs.length) throw new Error(falhas.join(' · ')||'Nada gerado');
+      const r=await salvaArquivos(arqs);
+      if(r.cancelado){ b.disabled=false; b.textContent=temPasta?'Escolher pasta e gerar':'Gerar e baixar'; return; }
+      DB.evento('EXPORT', `Documentos gerados (${arqs.length}) · ${a.aat?'AAT '+a.aat:'acidente '+a.id} · ${uNome(a.unidade_id)}`);
+      fechar();
+      toast(`${arqs.length} documento(s) ${r.pasta?'salvo(s) na pasta "'+r.pasta+'"':'baixado(s)'}${falhas.length?' · falhou: '+falhas.join(' · '):''}`, !!falhas.length);
+    }catch(err){ $('#docErr').textContent=/not found|Object not found|Modelo não encontrado|404/i.test(err.message||'')?'Modelo não encontrado. Peça ao administrador para enviar os modelos em Admin › Modelos de documentos.':errMsg(err); b.disabled=false; b.textContent=temPasta?'Escolher pasta e gerar':'Gerar e baixar'; }
+  };
+}
+/* ---------- Admin: enviar/atualizar os modelos ---------- */
+function modelosHTML(){ return `<div class="card c12" id="cardModelos"><h3>Modelos de documentos</h3><div class="cs">Arquivos usados no botão "Gerar documentos" do registro de acidente. Para trocar a revisão de um modelo, envie o arquivo marcado (com os campos do SIGAC).</div>
+  <div class="tbl-wrap"><table><thead><tr><th>Documento</th><th>Arquivo</th><th>Situação</th><th></th></tr></thead><tbody>
+  ${DOCS.map(d=>`<tr><td>${esc(d.nome)}</td><td><code>${d.arq}</code></td><td data-ms="${d.arq}">…</td><td><label class="btn sm">Enviar<input type="file" accept=".${d.ext}" data-mu="${d.arq}" style="display:none"></label></td></tr>`).join('')}
+  </tbody></table></div></div>`; }
+async function bindModelos(){
+  const pinta=async()=>{ let lista=[]; try{ lista=await DB.modelosInfo(); }catch(e){ document.querySelectorAll('[data-ms]').forEach(td=>td.innerHTML='<span class="pill ni">Rode o 18_modelos_documentos.sql</span>'); return; }
+    document.querySelectorAll('[data-ms]').forEach(td=>{ const f=lista.find(x=>x.name===td.dataset.ms);
+      td.innerHTML=f?`<span class="pill sem">Enviado</span>${f.updated_at?' <small>'+fdate(f.updated_at.slice(0,10))+'</small>':''}`:'<span class="pill com">Falta enviar</span>'; }); };
+  document.querySelectorAll('[data-mu]').forEach(inp=>inp.onchange=async()=>{ const f=inp.files[0]; if(!f) return;
+    try{ await DB.enviarModelo(inp.dataset.mu,f); toast('Modelo enviado'); DB.evento('UPDATE','Modelo de documento atualizado: '+inp.dataset.mu); pinta(); }catch(e){ toast(errMsg(e),true); } inp.value=''; });
+  pinta();
+}
+
 function viewForm(id){
   const a = id ? S.acid.find(x=>x.id===+id) : null;
   if(id && !a){ $('#content').innerHTML='<div class="empty">Registro não encontrado.</div>'; return; }
@@ -1174,6 +1370,8 @@ function viewForm(id){
   const v = a || { classificacao:'Típico', unidade_id: S.perfil.unidades[0]||null, dias_debitados:0, ...(S.preAcid||{}) }; S.preAcid=null;
   $('#pgTitle').textContent = a ? (ro?'Registro de acidente':'Editar registro') : 'Registrar acidente';
   $('#pgSub').textContent = a ? `${a.aat?'AAT '+a.aat+' · ':''}${uNome(a.unidade_id)} · ${a.data_acidente?fdate(a.data_acidente):a.ano}` : 'Preencha conforme o formulário de investigação';
+  if(a){ $('#pgActions').innerHTML=`<button class="btn" id="btnDocs" type="button" title="Preenche o Incident Report 24h, o Investigation Report 5 dias, a Apresentação 7 dias e o FM-055 com os dados deste registro">Gerar documentos</button>`;
+    $('#btnDocs').onclick=()=>abrirGerarDocs(a); }
   const unis = S.unidades.filter(u=>u.ativa!==false && (isAdmin()||meu(u.id)));
   const uid = v.unidade_id;
   const dl = (n)=>`<datalist id="dl_${n}">${sugestoes(n,isAdmin()?null:uid).map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
@@ -2035,9 +2233,10 @@ async function viewAdmin(){
         <div class="f"><button class="btn pri">Salvar usuário</button></div>
       </form></div>
     ${metasHTML()}
+    ${modelosHTML()}
     ${backupHTML()}
   </div>`;
-  bindMetas(); bindBackup();
+  bindMetas(); bindBackup(); bindModelos();
   document.querySelectorAll('[data-us]').forEach(b=>b.onclick=async()=>{ const id=+b.dataset.us;
     try{ const r=await DB.saveUnidade({id,nome:$(`[data-un="${id}"]`).value.trim(),ativa:$(`[data-ua="${id}"]`).checked});
       Object.assign(S.unidades.find(u=>u.id===id),r); toast('Unidade salva'); viewAdmin(); }catch(e){ toast(errMsg(e),true);} });

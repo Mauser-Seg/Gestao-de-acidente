@@ -149,6 +149,15 @@ td.wrap{white-space:normal;min-width:200px;max-width:340px}
 .fs{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:14px;box-shadow:var(--shadow)}
 .fs h3{margin:0 0 12px;font-size:14px;font-weight:650;display:flex;align-items:center;gap:8px}
 .fs h3 .num{width:22px;height:22px;border-radius:50%;background:var(--brand-2);color:#fff;font-size:12px;display:inline-grid;place-items:center}
+details.fs.inv>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between}
+details.fs.inv>summary::-webkit-details-marker{display:none}
+details.fs.inv>summary::after{content:'▾';color:var(--text-3);font-size:14px;transition:transform .2s}
+details.fs.inv:not([open])>summary::after{transform:rotate(-90deg)}
+details.fs.inv>summary h3{margin:0}
+details.fs.inv[open]>summary{margin-bottom:12px}
+table.tac input{width:100%;min-width:90px}
+table.tac td:first-child{width:24px;color:var(--text-3)}
+.enrow textarea{width:100%}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 14px}
 .f{display:flex;flex-direction:column;gap:4px}
 .f>span{font-size:12.5px;font-weight:600;color:var(--text-2)}
@@ -1174,15 +1183,193 @@ function sel(name, list, val, {req=false, outro=true, vazio='Selecione…'}={}){
 function sugestoes(campo, uid){ return [...new Set(S.acid.filter(a=>!uid||a.unidade_id===uid).map(a=>a[campo]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt')); }
 
 /* =====================================================================
-   GERAR DOCUMENTOS (30/12/2026) — preenche os modelos da empresa
-   Modelos ficam no Supabase Storage (bucket privado "modelos").
-   Dado pessoal: só a CHAPA, digitada na hora e nunca salva no banco.
+   INVESTIGAÇÃO + GERAR DOCUMENTOS (30/12/2026)
+   - Campos extras do registro (Report 24h / Investigação 5 dias / Ações 7 dias)
+     ficam na coluna jsonb "inv" (19_investigacao.sql).
+   - Pessoas: só cargo/função fica salvo; nomes e chapa são digitados ao gerar.
+   - Documentos da corporação em inglês: listas via dicionário, texto livre via
+     tradução automática revisada pelo usuário (inv.en = {campo:{pt,en}}).
    ===================================================================== */
+const DIC_EN={
+  'Impacto contra objeto':'Struck against object','Atingido por objeto':'Struck by object','Prensamento / aprisionamento':'Caught in / between',
+  'Corte por ferramenta/objeto cortante':'Cut by tool / sharp object','Queda no mesmo nível':'Fall on the same level','Queda de diferença de nível':'Fall from height',
+  'Contato com superfície/material quente':'Contact with hot surface / material','Contato com produto químico':'Contact with chemical substance',
+  'Contato com energia elétrica':'Contact with electricity','Esforço excessivo / movimento brusco':'Overexertion / sudden movement',
+  'Projeção de partículas':'Flying particles','Veículo / empilhadeira / atropelamento':'Vehicle / forklift / struck by vehicle',
+  'Corte / ferimento corto-contuso':'Cut / laceration','Escoriação':'Abrasion','Contusão':'Bruise / contusion','Prensamento / esmagamento':'Crush injury',
+  'Queimadura':'Burn','Queimadura química':'Chemical burn','Edema / hematoma':'Swelling / hematoma','Luxação / entorse / distensão':'Dislocation / sprain / strain',
+  'Fratura':'Fracture','Perfuração':'Puncture wound','Choque elétrico':'Electric shock','Corpo estranho nos olhos':'Foreign body in the eye',
+  'Dor / lesão muscular':'Muscle pain / injury','Amputação':'Amputation',
+  'Cabeça / face':'Head / face','Olhos':'Eyes','Pescoço':'Neck','Ombro':'Shoulder','Braço / antebraço / punho':'Arm / forearm / wrist','Mão / dedos':'Hand / fingers',
+  'Tronco / costas':'Trunk / back','Perna / joelho':'Leg / knee','Pé':'Foot','Múltiplas partes':'Multiple body parts',
+  'Direito':'Right','Esquerdo':'Left','Ambos':'Both',
+  '1º turno':'1st shift','2º turno':'2nd shift','3º turno':'3rd shift','Administrativo':'Office hours','Sim':'Yes','Não':'No'};
+const EPIS=[['clothes','Roupa de trabalho','Working clothes'],['ear','Protetor auricular','Ear protection'],['glasses','Óculos de segurança','Safety glasses'],
+  ['hardhat','Capacete','Hardhat'],['shoes','Calçado de segurança','Safety shoes'],['gloves','Luvas','Protective gloves'],['vest','Colete refletivo','Safety vest']];
+const PROCS=[['p_instr','Existe instrução de trabalho escrita?'],['p_trein','Existe treinamento para este posto?'],['p_doc','O treinamento do acidentado está documentado?'],
+  ['p_cert','Era exigida alguma certificação (ex.: habilitação)?'],['p_qual','A qualificação foi confirmada antes de iniciar?'],['p_loto','Foi usado bloqueio e etiquetagem (LOTO)?']];
+const CONDICOES=['Operação normal','Manutenção','Instalação','Ajustes / limpeza','Improvisação','Fora dos parâmetros de operação','Outros'];
+const M6=[['materia','Matéria-prima'],['maquina','Máquina'],['metodo','Método'],['mao','Mão de obra'],['meio','Meio ambiente'],['medicao','Mensuração']];
+const INV_TXT=['equip','colegas','socorrista','medico_oque','transporte','testem','ult_manut','req_outro','uso_outro','cond_local','regra_qual','acao_imediata',
+  'problema','pq1','pq2','pq3','pq4','pq5','m6_materia','m6_maquina','m6_metodo','m6_mao','m6_meio','m6_medicao','c_tec','c_hum','c_org','c_out','quais_plantas','cond_outro',
+  'hospital','hor_de','hor_ate','data_com','data_alta','inv_data','dias_int','ult_manut'];
+const INV_YN=['sozinho','socorro','medico','internado','alcool','regra','ppt_feita','ppt_comunicada','outras_plantas','p_instr','p_trein','p_doc','p_cert','p_qual','p_loto'];
+
+function invSecoes(v, ro){
+  const I=v.inv||{};
+  const yn=(n,val)=>`<div class="seg">${['Sim','Não'].map(o=>`<label><input type="radio" name="i_${n}" value="${o}" ${I[n]===o?'checked':''}>${o}</label>`).join('')}</div>`;
+  const tx=(n,lab,ph='',cls='')=>`<label class="f ${cls}"><span>${lab}</span><input name="i_${n}" value="${esc(I[n]||'')}" placeholder="${esc(ph)}"></label>`;
+  const ta=(n,lab,ph='')=>`<label class="f full"><span>${lab}</span><textarea name="i_${n}" placeholder="${esc(ph)}">${esc(I[n]||'')}</textarea></label>`;
+  const dt=(n,lab,tipo='date')=>`<label class="f"><span>${lab}</span><input type="${tipo}" name="i_${n}" value="${esc(I[n]||'')}"></label>`;
+  const epi=(grp,sel,outro)=>`<div style="display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 0">${EPIS.map(([k,pt])=>`<label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="i_${grp}" value="${k}" ${(sel||[]).includes(k)?'checked':''} style="width:auto">${pt}</label>`).join('')}</div>
+      <input name="i_${outro}" value="${esc(I[outro]||'')}" placeholder="Outro EPI (opcional)">`;
+  const ac=(I.ac&&I.ac.length)?I.ac:String(v.acoes||'').split('\n').map(x=>x.replace(/^\s*[-•\d.)]+\s*/,'').trim()).filter(Boolean).map(x=>({acao:x}));
+  const nAc=Math.min(9,Math.max(3,ac.length+1));
+  const linhaAc=i=>{ const x=ac[i]||{}; return `<tr data-ac="${i}"><td>${i+1}</td><td><input name="i_ac_acao_${i}" value="${esc(x.acao||'')}" placeholder="Ação"></td><td><input name="i_ac_resp_${i}" value="${esc(x.resp||'')}" placeholder="Cargo do responsável"></td><td><input type="date" name="i_ac_prazo_${i}" value="${esc(x.prazo||'')}"></td><td><input type="date" name="i_ac_feito_${i}" value="${esc(x.feito||'')}"></td></tr>`; };
+  const aberto=k=>Object.keys(I).some(x=>k.includes(x))?'open':'';
+  return `
+  <div class="note warn" style="margin:4px 0 12px"><b>Investigação e documentos da corporação.</b> Informe <b>só cargos</b> (ex.: "Supervisor de produção"), nunca nomes. Os nomes e a chapa você digita na hora de gerar os documentos e eles não ficam salvos.</div>
+  <details class="fs inv" ${aberto(['nivel','hor_de','socorro','medico','testem','equip','condicao'])}><summary><h3><span class="num">7</span>Report 24h · detalhes do incidente</h3></summary><div class="row">
+    <div class="f full"><span>Nível do incidente</span><div class="seg">${NIVEIS.map(x=>`<label title="${esc(x.d)}" style="border-top:4px solid ${x.c}"><input type="radio" name="i_nivel" value="${x.n}" ${String(I.nivel)===String(x.n)?'checked':''}>${esc(x.t)}</label>`).join('')}</div></div>
+    ${dt('hor_de','Jornada programada · início','time')}${dt('hor_ate','Jornada programada · fim','time')}
+    ${dt('data_com','Data da comunicação')}${dt('data_alta','Data da alta')}
+    <div class="f full"><span>Condição no momento do acidente</span><div class="seg">${CONDICOES.map(o=>`<label><input type="radio" name="i_condicao" value="${esc(o)}" ${I.condicao===o?'checked':''}>${esc(o)}</label>`).join('')}</div></div>
+    ${tx('cond_outro','Se "Outros", especificar','','full')}
+    ${tx('equip','Equipamento / máquina / material utilizado','ex.: Sopradora 04, faca, empilhadeira','full')}
+    <div class="f"><span>Trabalhava sozinho?</span>${yn('sozinho')}</div>${tx('colegas','Se não, cargos de quem estava junto','ex.: Operador líder')}
+    <div class="f"><span>Houve primeiros socorros?</span>${yn('socorro')}</div>${tx('socorrista','Cargo de quem prestou','ex.: Brigadista')}
+    <div class="f"><span>Foi ao médico / hospital?</span>${yn('medico')}</div>${tx('transporte','Como foi transportado?','ex.: Carro da empresa')}
+    ${ta('medico_oque','O que foi feito no atendimento?','ex.: curativo e liberado')}
+    ${tx('testem','Testemunhas (cargos)','ex.: Operador de máquina, Mecânico','full')}
+    <div class="f"><span>Ficou internado?</span>${yn('internado')}</div>${tx('dias_int','Dias de internação')}${tx('hospital','Nome do hospital')}
+    <div class="f"><span>Teste de álcool e drogas realizado?</span>${yn('alcool')}<small>O resultado não é registrado no sistema</small></div>
+  </div></details>
+  <details class="fs inv" ${aberto(['inv_data','equipe','p_instr','problema','pq1','c_tec','acao_imediata'])}><summary><h3><span class="num">8</span>Investigação · 5 dias</h3></summary><div class="row">
+    ${dt('inv_data','Data da investigação')}
+    <label class="f full"><span>Equipe de investigação (cargos, um por linha)</span><textarea name="i_equipe" placeholder="Coordenador de SHE&#10;Supervisor de produção&#10;Presidente da CIPA">${esc(I.equipe||'')}</textarea></label>
+    ${PROCS.map(([k,lab])=>`<div class="f"><span>${lab}</span>${yn(k)}</div>`).join('')}
+    <div class="f"><span>Condição dos materiais / equipamento</span><div class="seg">${['Adequada','Inadequada'].map(o=>`<label><input type="radio" name="i_mat_cond" value="${o}" ${I.mat_cond===o?'checked':''}>${o}</label>`).join('')}</div></div>
+    ${tx('ult_manut','Última manutenção','ex.: preventiva em 10/08/2026')}
+    <div class="f full"><span>EPI exigido</span>${epi('epi_req',I.epi_req,'req_outro')}</div>
+    <div class="f full"><span>EPI utilizado</span>${epi('epi_uso',I.epi_uso,'uso_outro')}</div>
+    ${ta('cond_local','Condições do local (limpeza, iluminação, ruído etc.)')}
+    <div class="f"><span>Alguma regra escrita foi violada?</span>${yn('regra')}</div>${tx('regra_qual','Qual regra?','','full')}
+    ${ta('acao_imediata','Ação imediata')}
+    ${tx('problema','Problema (5 porquês)','','full')}
+    ${[1,2,3,4,5].map(n=>tx('pq'+n,n+'º Por quê?','','full')).join('')}
+    <div class="f full"><span>Metodologia 6M · outras causas de menor impacto</span></div>
+    ${M6.map(([k,lab])=>tx('m6_'+k,lab)).join('')}
+    ${ta('c_tec','Causas técnicas')}${ta('c_hum','Causas humanas')}${ta('c_org','Causas organizacionais')}${ta('c_out','Outras causas')}
+  </div></details>
+  <details class="fs inv" ${aberto(['ac','verif','ppt_feita','outras_plantas'])||(v.acoes?'open':'')}><summary><h3><span class="num">9</span>Ações corretivas · apresentação 7 dias</h3></summary><div class="row">
+    <div class="f full"><span>Ações corretivas</span><div class="tbl-wrap"><table class="tac"><thead><tr><th>#</th><th>Ação</th><th>Responsável (cargo)</th><th>Prazo</th><th>Concluída em</th></tr></thead><tbody id="acBody">${Array.from({length:nAc},(_,i)=>linhaAc(i)).join('')}</tbody></table></div>
+      ${ro?'':`<button type="button" class="btn sm" id="acMais" style="margin-top:6px">+ Ação</button>`}</div>
+    <label class="f full"><span>Verificação e ações preventivas (uma por linha)</span><textarea name="i_verif">${esc(I.verif||'')}</textarea></label>
+    <div class="f"><span>Apresentação padrão feita?</span>${yn('ppt_feita')}</div><div class="f"><span>Apresentação comunicada?</span>${yn('ppt_comunicada')}</div>
+    <div class="f"><span>Ações aplicáveis a outras plantas?</span>${yn('outras_plantas')}</div>${tx('quais_plantas','Quais plantas?')}
+  </div></details>
+  <details class="fs inv" id="enSec"><summary><h3><span class="num">10</span>Textos em inglês (documentos da corporação)</h3></summary>
+    <div class="note" style="margin-bottom:10px">Os documentos 24h, 5 dias e 7 dias são em inglês. Listas (parte do corpo, natureza, turno…) já vão traduzidas. Os textos livres abaixo podem ser traduzidos automaticamente; <b>revise antes de salvar</b>. A tradução usa um serviço gratuito na internet (MyMemory), então os textos não devem ter nomes.</div>
+    ${ro?'':`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button type="button" class="btn pri" id="enTraduz">Traduzir o que falta</button><button type="button" class="btn" id="enAtualiza">Atualizar lista</button><span id="enStatus" class="cs" aria-live="polite" style="align-self:center"></span></div>`}
+    <div id="enLista"></div>
+  </details>`;
+}
+/* lista dos textos livres traduzíveis; get(nome) devolve o texto atual (do formulário ou do registro) */
+const TRAD_BASE=[['descricao','Descrição do acidente'],['causa_raiz','Causa raiz'],['local_acidente','Local do acidente'],['area_colaborador','Área do colaborador'],
+  ['ocupacao','Função'],['agente_causador','Agente causador'],['parte_corpo_detalhe','Detalhe da parte atingida'],['tipo_acidente','Tipo de acidente'],['natureza_lesao','Natureza da lesão']];
+const TRAD_INV=[['equip','Equipamento utilizado'],['colegas','Cargos de quem estava junto'],['socorrista','Cargo de quem prestou socorro'],['medico_oque','O que foi feito no atendimento'],
+  ['transporte','Transporte'],['testem','Testemunhas (cargos)'],['cond_outro','Condição: outros'],['ult_manut','Última manutenção'],['req_outro','EPI exigido: outro'],['uso_outro','EPI utilizado: outro'],
+  ['cond_local','Condições do local'],['regra_qual','Regra violada'],['acao_imediata','Ação imediata'],['problema','Problema'],['pq1','1º Por quê'],['pq2','2º Por quê'],['pq3','3º Por quê'],
+  ['pq4','4º Por quê'],['pq5','5º Por quê'],...M6.map(([k,l])=>['m6_'+k,'6M · '+l]),['c_tec','Causas técnicas'],['c_hum','Causas humanas'],['c_org','Causas organizacionais'],
+  ['c_out','Outras causas'],['quais_plantas','Outras plantas']];
+function listaTrad(get){
+  const out=[]; const add=(k,lab,pt)=>{ pt=String(pt||'').trim(); if(pt && !DIC_EN[pt]) out.push({k,lab,pt}); };
+  TRAD_BASE.forEach(([k,l])=>add(k,l,get(k)));
+  TRAD_INV.forEach(([k,l])=>add('i_'+k,l,get('i_'+k)));
+  String(get('i_equipe')||'').split('\n').forEach((x,i)=>add('i_equipe_'+i,'Equipe · '+(i+1),x));
+  String(get('i_verif')||'').split('\n').forEach((x,i)=>add('i_verif_'+i,'Verificação · '+(i+1),x));
+  for(let i=0;i<9;i++){ add('i_ac_acao_'+i,'Ação '+(i+1),get('i_ac_acao_'+i)); add('i_ac_resp_'+i,'Responsável da ação '+(i+1),get('i_ac_resp_'+i)); }
+  return out;
+}
+const getRegistro=a=>{ const I=a.inv||{}; return k=>{
+  if(!k.startsWith('i_')) return a[k];
+  const m=k.match(/^i_ac_(acao|resp|prazo|feito)_(\d)$/); if(m) return ((I.ac||[])[+m[2]]||{})[m[1]];
+  return I[k.slice(2)]; }; };
+const getForm=F=>k=>{ const el=F.querySelector(`[name="${k}"]`); if(!el) return '';
+  if(el.tagName==='SELECT'&&el.value==='__outro') return (F.querySelector(`[data-for="${k}"]`)||{}).value||'';
+  return el.value; };
+const decodeHtml=s=>{ const t=document.createElement('textarea'); t.innerHTML=s; return t.value; };
+async function traduzTexto(txt){
+  const linhas=String(txt).split('\n'), out=[];
+  for(const linha of linhas){
+    if(!linha.trim()){ out.push(''); continue; }
+    const partes=[]; let atual='';
+    for(const fr of linha.split(/(?<=[.!?;:])\s+/)){ if(atual && (atual+' '+fr).length>440){ partes.push(atual); atual=fr; } else atual=atual?atual+' '+fr:fr; }
+    if(atual) partes.push(atual);
+    const tr=[];
+    for(const p of partes){
+      const r=await fetch('https://api.mymemory.translated.net/get?langpair=pt-BR%7Cen-GB&q='+encodeURIComponent(p.slice(0,480)));
+      if(!r.ok) throw new Error('Serviço de tradução indisponível ('+r.status+')');
+      const j=await r.json(); const t=(j.responseData&&j.responseData.translatedText)||'';
+      if(/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t)||String(j.responseStatus)==='429') throw new Error('Limite diário de tradução gratuita atingido. Tente amanhã ou escreva em inglês.');
+      if(String(j.responseStatus)!=='200') throw new Error(j.responseDetails||'Serviço de tradução indisponível');
+      tr.push(decodeHtml(t));
+    }
+    out.push(tr.join(' '));
+  }
+  return out.join('\n');
+}
+function bindInv(F, a, ro){
+  const I=(a&&a.inv)||{}; const en={...(I.en||{})};
+  const body=$('#acBody');
+  if($('#acMais')) $('#acMais').onclick=()=>{ const n=body.querySelectorAll('tr').length; if(n>=9) return toast('Máximo de 9 ações (limite do FM-055)',true);
+    body.insertAdjacentHTML('beforeend',`<tr data-ac="${n}"><td>${n+1}</td><td><input name="i_ac_acao_${n}" placeholder="Ação"></td><td><input name="i_ac_resp_${n}" placeholder="Cargo do responsável"></td><td><input type="date" name="i_ac_prazo_${n}"></td><td><input type="date" name="i_ac_feito_${n}"></td></tr>`); };
+  const lista=$('#enLista');
+  const pinta=()=>{ const itens=listaTrad(getForm(F));
+    if(!itens.length){ lista.innerHTML='<div class="empty">Nenhum texto livre para traduzir ainda.</div>'; return; }
+    lista.innerHTML=itens.map(x=>{ const e=en[x.k]; const ok=e&&e.pt===x.pt; const velho=e&&!ok;
+      return `<div class="enrow" style="border-top:1px solid var(--line);padding:8px 0"><div class="cs" style="margin-bottom:4px"><b>${esc(x.lab)}</b> · <span style="color:var(--text-3)">${esc(x.pt.length>160?x.pt.slice(0,160)+'…':x.pt)}</span>${velho?' <span class="pill warn">texto em português mudou: revise</span>':''}${!e?' <span class="pill ni">sem tradução</span>':''}</div>
+        <textarea data-en="${esc(x.k)}" rows="${Math.min(6,Math.max(1,Math.ceil(x.pt.length/90)))}" ${ro?'disabled':''}>${esc(e?e.en:'')}</textarea></div>`; }).join('');
+    lista.querySelectorAll('[data-en]').forEach(t=>t.oninput=()=>{ const it=listaTrad(getForm(F)).find(x=>x.k===t.dataset.en); en[t.dataset.en]={pt:it?it.pt:'',en:t.value}; });
+  };
+  const sec=$('#enSec'); sec.addEventListener('toggle',()=>{ if(sec.open) pinta(); });
+  if($('#enAtualiza')) $('#enAtualiza').onclick=pinta;
+  if($('#enTraduz')) $('#enTraduz').onclick=async()=>{
+    const b=$('#enTraduz'), st=$('#enStatus'); const falta=listaTrad(getForm(F)).filter(x=>!(en[x.k]&&en[x.k].pt===x.pt&&en[x.k].en));
+    if(!falta.length){ st.textContent='Tudo já está traduzido.'; pinta(); return; }
+    b.disabled=true; let n=0;
+    try{ for(const x of falta){ st.textContent=`Traduzindo ${++n} de ${falta.length}…`; en[x.k]={pt:x.pt,en:await traduzTexto(x.pt)}; }
+      st.textContent='Pronto. Revise as traduções antes de salvar.'; }
+    catch(e){ st.textContent=(e.message||'Falha na tradução')+(n>1?` (${n-1} traduzido(s))`:''); }
+    b.disabled=false; pinta(); };
+  return ()=>{ // monta o objeto inv a partir do formulário
+    const g=getForm(F), r=n=>{ const x=F.querySelector(`[name="i_${n}"]:checked`); return x?x.value:null; };
+    const o={};
+    INV_TXT.forEach(k=>{ const x=String(g('i_'+k)||'').trim(); if(x) o[k]=x; });
+    INV_YN.forEach(k=>{ const x=r(k); if(x) o[k]=x; });
+    ['nivel','condicao','mat_cond'].forEach(k=>{ const x=r(k); if(x!=null) o[k]=k==='nivel'?+x:x; });
+    ['equipe','verif'].forEach(k=>{ const x=String(g('i_'+k)||'').split('\n').map(s=>s.trim()).filter(Boolean).join('\n'); if(x) o[k]=x; });
+    ['epi_req','epi_uso'].forEach(k=>{ const x=[...F.querySelectorAll(`[name="i_${k}"]:checked`)].map(c=>c.value); if(x.length) o[k]=x; });
+    const ac=[], novoIdx={}; F.querySelectorAll('#acBody tr').forEach((tr,i)=>{ const it={acao:g('i_ac_acao_'+i).trim(),resp:g('i_ac_resp_'+i).trim(),prazo:g('i_ac_prazo_'+i),feito:g('i_ac_feito_'+i)};
+      if(it.acao){ novoIdx[i]=ac.length; ac.push(Object.fromEntries(Object.entries(it).filter(([,v])=>v))); } });
+    if(ac.length) o.ac=ac;
+    // guarda só traduções dos textos que existem
+    const vivos=new Set(listaTrad(getForm(F)).map(x=>x.k)); const enOk={};
+    Object.entries(en).forEach(([k,v])=>{ if(!(vivos.has(k)&&v&&v.en&&v.en.trim())) return;
+      const m=k.match(/^i_ac_(acao|resp)_(\d)$/);           // linhas vazias no meio da tabela somem: acerta o índice
+      if(m){ if(novoIdx[+m[2]]==null) return; k='i_ac_'+m[1]+'_'+novoIdx[+m[2]]; }
+      enOk[k]={pt:v.pt,en:v.en.trim()}; });
+    if(Object.keys(enOk).length) o.en=enOk;
+    return o;
+  };
+}
+
+/* ---------- Gerar documentos ---------- */
 const DOCS=[
   {id:'r24', nome:'Incident Report (24 horas)',            arq:'incident_report_24h.docx',        ext:'docx', base:'Incident Report 24h'},
   {id:'i5',  nome:'Incident Investigation Report (5 dias)', arq:'investigation_report_5d.docx',    ext:'docx', base:'Incident Investigation Report 5 days'},
   {id:'p7',  nome:'Incident Presentation (7 dias)',         arq:'incident_presentation_7d.pptx',   ext:'pptx', base:'Incident Presentation 7 days'},
-  {id:'fm',  nome:'FM-055 · Análise de Acidente do Trabalho', arq:'fm055_analise_acidente.xlsx',  ext:'xlsx', base:'FM-055 Analise de Acidente'}];
+  {id:'fm',  nome:'FM-055 · Análise de Acidente do Trabalho (português)', arq:'fm055_analise_acidente.xlsx',  ext:'xlsx', base:'FM-055 Analise de Acidente'}];
 const MIME={docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
 let _jszip=null;
 function carregaJSZip(){ if(window.JSZip) return Promise.resolve(window.JSZip); if(_jszip) return _jszip;
@@ -1192,33 +1379,59 @@ function carregaJSZip(){ if(window.JSZip) return Promise.resolve(window.JSZip); 
 const _p2=n=>String(n).padStart(2,'0');
 const dataPonto=iso=>iso?iso.slice(8,10)+'.'+iso.slice(5,7)+'.'+iso.slice(0,4):'';
 const dataBarra=iso=>iso?iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4):'';
+const linhas=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean);
 function valoresDoc(a0, extra){
-  const a=acidOriginal(a0);                      // o documento descreve o que aconteceu (antes de qualquer reclassificação)
+  const a=acidOriginal(a0), I=a0.inv||{};
+  const get=getRegistro(a0);
+  const EN=(k,pt)=>{ pt=String(pt==null?'':pt).trim(); if(!pt) return ''; if(DIC_EN[pt]) return DIC_EN[pt]; const e=(I.en||{})[k]; return e&&e.pt===pt?e.en:pt; };
+  const enLinhas=(k,txt)=>linhas(txt).map((x,i)=>EN(k+'_'+i,x));
   const hj=new Date(), hoje_=hj.getFullYear()+'-'+_p2(hj.getMonth()+1)+'-'+_p2(hj.getDate());
-  const vinc=a.vinculo||'Próprio', trajeto=a.classificacao==='Trajeto';
-  const parte=[a.parte_corpo,a.parte_corpo_detalhe,a.lado&&a.lado!=='Não se aplica'?a.lado:''].filter(Boolean).join(' · ');
+  const vinc=a.vinculo||'Próprio';
   const tf=a.tempo_funcao||'';
-  const dow=a.data_acidente?['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'][new Date(a.data_acidente+'T12:00:00').getDay()]:'';
   const fr= vinc==='Terceiro' ? '' : (vinc==='Temporário'||a.afastamento!=='Com afastamento') ? 'Fr1t' : 'Fr0t';
-  const acoes=String(a.acoes||'').split(/\r?\n/).map(x=>x.replace(/^\s*[-•\d.)]+\s*/,'').trim()).filter(Boolean);
+  const nomes=t=>linhas(t);
+  const cargosPT=linhas(I.equipe), cargosEN=enLinhas('i_equipe',I.equipe), nomesEq=nomes(extra.equipe);
+  const equipe=Array.from({length:Math.max(cargosPT.length,nomesEq.length)},(_,i)=>({nome:nomesEq[i]||'',pt:cargosPT[i]||'',en:cargosEN[i]||''}));
+  const junta=(nome,cargo)=>[nome,cargo].filter(Boolean).join(' – ');
+  const ac=(I.ac&&I.ac.length?I.ac:linhas(a0.acoes).map(x=>({acao:x.replace(/^\s*[-•\d.)]+\s*/,'')})));
+  const acEN=ac.map((x,i)=>({acao:EN('i_ac_acao_'+i,x.acao),resp:EN('i_ac_resp_'+i,x.resp),prazo:x.prazo,feito:x.feito}));
+  const parteP=[a.parte_corpo,a.parte_corpo_detalhe,a.lado&&a.lado!=='Não se aplica'?a.lado:''].filter(Boolean).join(' · ');
+  const parteE=[EN('parte_corpo',a.parte_corpo),EN('parte_corpo_detalhe',a.parte_corpo_detalhe),a.lado&&a.lado!=='Não se aplica'?EN('lado',a.lado):''].filter(Boolean).join(' · ');
+  const dow=a.data_acidente?['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'][new Date(a.data_acidente+'T12:00:00').getDay()]:'';
+  let horasTrab=''; if(I.hor_de&&a.hora){ let m=(+a.hora.slice(0,2)*60+ +a.hora.slice(3,5))-(+I.hor_de.slice(0,2)*60+ +I.hor_de.slice(3,5)); if(m<0) m+=1440; horasTrab=_p2(Math.floor(m/60))+':'+_p2(m%60); }
   const chapa=(extra.chapa||'').trim();
-  return { a, chapa, chapaTxt: chapa?('Chapa '+chapa):'', unidade:uNome(a.unidade_id), aat:a.aat||'',
-    dataP:dataPonto(a.data_acidente), dataB:dataBarra(a.data_acidente), hora:(a.hora||'').slice(0,5), hojeP:dataPonto(hoje_),
-    local:a.local_acidente||'', funcao:a.ocupacao||'', setor:a.area_colaborador||'', turno:a.turno||'', parte, natureza:a.natureza_lesao||'',
-    agente:a.agente_causador||'', tipo:a.tipo_acidente||'', descricao:a.descricao||'', causa:a.causa_raiz||'', acoes, fr, dow,
-    dias:a.dias_perdidos!=null?String(a.dias_perdidos):'', debit:a.dias_debitados!=null?String(a.dias_debitados):'',
+  return { a, I, chapa, chapaTxt: chapa?('Chapa '+chapa):'', unidade:uNome(a.unidade_id), aat:a.aat||'', equipe, junta,
+    nomesTest:nomes(extra.testemunhas), nomeSocorro:(extra.socorrista||'').trim(), nomesColegas:nomes(extra.colegas),
+    dataP:dataPonto(a.data_acidente), dataB:dataBarra(a.data_acidente), hora:(a.hora||'').slice(0,5), hojeP:dataPonto(hoje_), horasTrab, dow,
+    pt:{ local:a.local_acidente||'', funcao:a.ocupacao||'', setor:a.area_colaborador||'', turno:a.turno||'', parte:parteP, natureza:a.natureza_lesao||'',
+         agente:a.agente_causador||'', tipo:a.tipo_acidente||'', descricao:a.descricao||'', causa:a.causa_raiz||'', ac },
+    en:{ local:EN('local_acidente',a.local_acidente), funcao:EN('ocupacao',a.ocupacao), setor:EN('area_colaborador',a.area_colaborador), turno:EN('turno',a.turno),
+         parte:parteE, natureza:EN('natureza_lesao',a.natureza_lesao), descricao:EN('descricao',a.descricao), causa:EN('causa_raiz',a.causa_raiz), ac:acEN,
+         i:k=>EN('i_'+k,I[k]), linhas:k=>enLinhas('i_'+k,I[k]) },
+    dias:a.dias_perdidos!=null?String(a.dias_perdidos):'', debit:a.dias_debitados!=null?String(a.dias_debitados):'', fr,
     cb:{ incident:true, temp:vinc==='Temporário', ext:vinc==='Terceiro', fr0t:fr==='Fr0t', fr1t:fr==='Fr1t',
          st_perm:vinc==='Próprio', st_temp:vinc==='Temporário', st_ext:vinc==='Terceiro',
          sh_early:a.turno==='1º turno', sh_late:a.turno==='2º turno', sh_night:a.turno==='3º turno', sh_normal:a.turno==='Administrativo',
-         tm_mes:tf==='3 a 12 meses', tm_ano:/ano/.test(tf) },
-    trajeto };
+         tm_mes:tf==='3 a 12 meses', tm_ano:/ano/.test(tf),
+         ['nivel'+I.nivel]:I.nivel!=null,
+         alone_y:I.sozinho==='Sim', alone_n:I.sozinho==='Não', fa_y:I.socorro==='Sim', fa_n:I.socorro==='Não', doc_y:I.medico==='Sim', doc_n:I.medico==='Não',
+         hosp_y:I.internado==='Sim', hosp_n:I.internado==='Não', drug_y:I.alcool==='Sim', drug_n:I.alcool==='Não',
+         mat_ok:I.mat_cond==='Adequada', mat_nok:I.mat_cond==='Inadequada', rule_y:I.regra==='Sim', rule_n:I.regra==='Não',
+         ppt_y:I.ppt_feita==='Sim', ppt_n:I.ppt_feita==='Não', comm_y:I.ppt_comunicada==='Sim', comm_n:I.ppt_comunicada==='Não',
+         plants_y:I.outras_plantas==='Sim', plants_n:I.outras_plantas==='Não',
+         ...Object.fromEntries(PROCS.flatMap(([k])=>[[k+'_y',I[k]==='Sim'],[k+'_n',I[k]==='Não']])),
+         ...Object.fromEntries(EPIS.map(([k])=>['req_'+k,(I.epi_req||[]).includes(k)])),
+         ...Object.fromEntries(EPIS.map(([k])=>['use_'+k,(I.epi_uso||[]).includes(k)])),
+         req_other:!!I.req_outro, use_other:!!I.uso_outro },
+    trajeto:a.classificacao==='Trajeto' };
 }
+/* quantos textos vão sair em português num documento em inglês */
+function semTraducao(a){ const I=a.inv||{}; return listaTrad(getRegistro(a)).filter(x=>!((I.en||{})[x.k]&&I.en[x.k].pt===x.pt)).length; }
 /* ---------- Word: controles de conteúdo marcados com a tag "sg:<campo>" ---------- */
 const NS_W='http://schemas.openxmlformats.org/wordprocessingml/2006/main', NS_W14='http://schemas.microsoft.com/office/word/2010/wordml';
 function preencheDocxXml(xml, campos){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
-  const sdts=[...doc.getElementsByTagNameNS(NS_W,'sdt')];
-  for(const sdt of sdts){
+  for(const sdt of [...doc.getElementsByTagNameNS(NS_W,'sdt')]){
     const pr=[...sdt.childNodes].find(n=>n.localName==='sdtPr'); if(!pr) continue;
     const tagEl=[...pr.childNodes].find(n=>n.localName==='tag'); const tag=tagEl&&tagEl.getAttributeNS(NS_W,'val'); if(!tag||!tag.startsWith('sg:')) continue;
     const key=tag.slice(3), cont=[...sdt.childNodes].find(n=>n.localName==='sdtContent'); if(!cont) continue;
@@ -1246,24 +1459,54 @@ function preencheDocxXml(xml, campos){
   return new XMLSerializer().serializeToString(doc);
 }
 function camposWord(v, docId){
-  if(docId==='r24') return { cb:v.cb, txt:{ rep_data:v.hojeP, chapa:v.chapa, divisao:v.setor, atividade:v.funcao?('Função: '+v.funcao):'', workplace:v.local,
-    descricao:v.descricao, partes:v.parte, natureza:v.natureza, local:v.local, data:v.dataP, hora:v.hora } };
-  const txt={ descricao:v.descricao };
-  v.acoes.slice(0,5).forEach((x,i)=>txt['acao'+(i+1)]=x);
-  if(v.acoes.length>5) txt.acao5=v.acoes.slice(4).join('\n');
-  return { cb:{}, txt };
+  const E=v.en, I=v.I;
+  if(docId==='r24'){
+    const colegas=v.nomesColegas.length?v.nomesColegas.join(', ')+(E.i('colegas')?' ('+E.i('colegas')+')':''):E.i('colegas');
+    const test=v.nomesTest.length?v.nomesTest.join(', ')+(E.i('testem')?' ('+E.i('testem')+')':''):E.i('testem');
+    return { cb:v.cb, txt:{ rep_data:v.hojeP, chapa:v.chapa, divisao:E.setor, atividade:E.funcao?('Job: '+E.funcao):'', workplace:E.local,
+      descricao:E.descricao, partes:E.parte, natureza:E.natureza, local:E.local, data:v.dataP, hora:v.hora,
+      coworkers:colegas, fa_resp:v.junta(v.nomeSocorro,E.i('socorrista')), doc_what:E.i('medico_oque'), transport:E.i('transporte'), witnesses:test,
+      hosp_days:I.dias_int||'', hospital:I.hospital||'', sched_from:I.hor_de||'', sched_till:I.hor_ate||'' } };
+  }
+  const txt={ descricao:E.descricao, inv_date:dataPonto(I.inv_data), equip:E.i('equip'), last_maint:E.i('ult_manut'), scene:E.i('cond_local'),
+    rule_which:E.i('regra_qual'), immediate:E.i('acao_imediata'), req_other:E.i('req_outro'), use_other:E.i('uso_outro'),
+    fb_problem:E.i('problema'), fb_man:E.i('m6_mao'), fb_method:E.i('m6_metodo'), fb_measure:E.i('m6_medicao'), fb_machine:E.i('m6_maquina'),
+    fb_material:E.i('m6_materia'), fb_env:E.i('m6_meio')?('Environment: '+E.i('m6_meio')):'',
+    c_tec:E.i('c_tec'), c_hum:E.i('c_hum'), c_org:E.i('c_org'), c_out:E.i('c_out'), plants_which:E.i('quais_plantas') };
+  for(let k=1;k<=5;k++) txt['why'+k]=E.i('pq'+k);
+  v.equipe.slice(0,12).forEach((p,i)=>txt['team'+(i+1)]=v.junta(p.nome,p.en));
+  E.ac.slice(0,5).forEach((x,i)=>{ txt['acao'+(i+1)]=x.acao; txt['resp'+(i+1)]=x.resp||''; txt['due'+(i+1)]=dataPonto(x.prazo); txt['done'+(i+1)]=dataPonto(x.feito); });
+  if(E.ac.length>5) txt.acao5=E.ac.slice(4).map(x=>x.acao).join('\n');
+  E.linhas('verif').slice(0,5).forEach((x,i)=>txt['verif'+(i+1)]=x);
+  return { cb:v.cb, txt };
 }
-/* ---------- PowerPoint: marcadores {{CAMPO}} no texto ---------- */
-const xmlEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+/* ---------- PowerPoint: marcadores {{CAMPO}} (várias linhas viram quebras na mesma formatação) ---------- */
+const NS_A='http://schemas.openxmlformats.org/drawingml/2006/main';
 function preenchePptxXml(xml, v){
-  const m={ CHAPA:v.chapaTxt, DATA:v.dataP, UNIDADE:v.unidade, FUNCAO:v.funcao, LOCAL:v.local, HORA:v.hora, TURNO:v.turno, PARTES:v.parte,
-    NATUREZA:v.natureza, FR:v.fr, DESCRICAO:v.descricao.replace(/\s*\n\s*/g,' '), CAUSA:v.causa.replace(/\s*\n\s*/g,' '), ACOES:v.acoes.join(' · ') };
-  return xml.replace(/\{\{([A-Z]+)\}\}/g,(_,k)=>xmlEsc(m[k]||''));
+  const E=v.en, I=v.I;
+  const test=v.nomesTest.length?v.nomesTest.join(', '):E.i('testem');
+  const socorro=[I.socorro==='Sim'?'Yes':I.socorro==='Não'?'No':'', v.junta(v.nomeSocorro,E.i('socorrista')), E.i('medico_oque')].filter(Boolean).join(' – ');
+  const m={ CHAPA:v.chapaTxt, DATA:v.dataP, UNIDADE:v.unidade, FUNCAO:E.funcao, LOCAL:E.local, HORA:v.hora, TURNO:E.turno, PARTES:E.parte,
+    NATUREZA:E.natureza, FR:v.fr, DESCRICAO:E.descricao, CAUSA:E.causa||[E.i('c_tec'),E.i('c_hum'),E.i('c_org')].filter(Boolean).join('\n'),
+    ACOES:E.ac.map(x=>x.acao).join('\n'), PRAZOS:E.ac.map(x=>dataPonto(x.prazo)||'-').join('\n'), RESPS:E.ac.map(x=>x.resp||'-').join('\n'),
+    EQUIP:E.i('equip'), SOCORRO:socorro, TESTEMUNHAS:test, HORARIO:I.hor_de&&I.hor_ate?I.hor_de+' – '+I.hor_ate:'',
+    N0:I.nivel===0?'X':'', N1:I.nivel===1?'X':'', N2:I.nivel===2?'X':'', N3:I.nivel===3?'X':'', N4:I.nivel===4?'X':'' };
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  for(const t of [...doc.getElementsByTagNameNS(NS_A,'t')]){
+    if(!t.textContent.includes('{{')) continue;
+    const txt=t.textContent.replace(/\{\{([A-Z0-9]+)\}\}/g,(_,k)=>m[k]||'');
+    const partes=txt.split('\n'); t.textContent=partes[0];
+    if(partes.length>1){ const r=t.parentNode, p=r.parentNode; let ref=r.nextSibling;
+      partes.slice(1).forEach(linha=>{ const br=doc.createElementNS(NS_A,'a:br'); const rpr=[...r.childNodes].find(n=>n.localName==='rPr'); if(rpr) br.appendChild(rpr.cloneNode(true));
+        const nr=r.cloneNode(true); [...nr.childNodes].find(n=>n.localName==='t').textContent=linha;
+        p.insertBefore(br,ref); p.insertBefore(nr,ref); }); }
+  }
+  return new XMLSerializer().serializeToString(doc);
 }
-/* ---------- Excel (FM-055): células fixas ---------- */
+/* ---------- Excel (FM-055, em português): células fixas ---------- */
 const NS_X='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const colNum=ref=>ref.replace(/\d+/g,'').split('').reduce((n,c)=>n*26+c.charCodeAt(0)-64,0);
-function preencheXlsxXml(xml, v){
+function preencheXlsxXml(xml, v, rotulos){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   const data=doc.getElementsByTagNameNS(NS_X,'sheetData')[0];
   const set=(ref,val)=>{ if(val==null||val==='') return;
@@ -1279,22 +1522,44 @@ function preencheXlsxXml(xml, v){
     c.setAttribute('t','inlineStr'); const is=doc.createElementNS(NS_X,'is'), t=doc.createElementNS(NS_X,'t');
     t.setAttribute('xml:space','preserve'); t.textContent=String(val); is.appendChild(t); c.appendChild(is);
   };
-  const ter=v.cb.ext;
-  set('Q2',v.aat); set(ter?'K3':'F3','X'); set(v.trajeto?'D9':'D7','X');
+  const com=(ref,txt)=>{ if(!txt) return; const rot=(rotulos[ref]||'').replace(/\s+$/,''); set(ref, rot?rot+' '+txt:txt); };   // mantém o rótulo que já está na célula
+  const P=v.pt, I=v.I;
+  set('Q2',v.aat); set(v.cb.ext?'K3':'F3','X'); set(v.trajeto?'D9':'D7','X');
   if(v.a.afastamento==='Com afastamento') set('J9','X'); else if(v.a.afastamento==='Sem afastamento') set('J7','X');
-  set('P11',v.turno); set('C13',v.setor); set('H13',v.funcao); set('P13',v.chapa);
-  set('J16',v.dataB); set('J17',v.dataB); set('G18',v.hora); set('G20',v.dow); set('J19',v.dias); set('J20',v.debit); set('L16',v.local);
-  set('B47',v.descricao); v.acoes.slice(0,9).forEach((x,i)=>set('B'+(78+i),x));
-  set('E88',v.natureza); set('E89',v.parte); set('E90',v.agente); set('E91',v.tipo);
-  // limpa fórmulas em cache para o Excel recalcular ao abrir
+  set('P11',P.turno); set('C13',P.setor); set('H13',P.funcao); set('P13',v.chapa);
+  set('G16',I.hor_de); set('G17',I.hor_ate); set('G18',v.hora); set('G19',v.horasTrab); set('G20',v.dow);
+  set('J16',v.dataB); set('J17',dataBarra(I.data_com)||v.dataB); set('J18',dataBarra(I.data_alta)); set('J19',v.dias); set('J20',v.debit); set('L16',[P.local,I.equip].filter(Boolean).join(' · '));
+  const cond={'Operação normal':'B24','Manutenção':'B26','Instalação':'B28','Ajustes / limpeza':'H24','Improvisação':'H26','Fora dos parâmetros de operação':'H28','Outros':'O24'}[I.condicao];
+  if(cond) set(cond,'x'); if(I.condicao==='Outros') com('O25',I.cond_outro);
+  set('B47',P.descricao);
+  const obs=[I.sozinho&&('Trabalhava sozinho: '+I.sozinho+(I.colegas?' ('+I.colegas+')':'')), I.socorro&&('Primeiros socorros: '+I.socorro+(I.socorrista?' ('+I.socorrista+')':'')),
+    I.medico&&('Atendimento médico: '+I.medico+(I.medico_oque?' – '+I.medico_oque:'')), I.testem&&('Testemunhas: '+I.testem), I.cond_local&&('Local: '+I.cond_local),
+    I.regra==='Sim'&&('Regra violada: '+(I.regra_qual||'sim')), I.acao_imediata&&('Ação imediata: '+I.acao_imediata)].filter(Boolean);
+  obs.slice(0,8).forEach((x,i)=>set('B'+(49+i),x));
+  com('B58',I.problema); for(let k=1;k<=5;k++) com('B'+(58+k),I['pq'+k]); com('B64',P.causa);
+  ['materia','maquina','metodo','mao','meio','medicao'].forEach((k,i)=>{ const ref='C'+(66+i); if(I['m6_'+k]) set(ref,(rotulos[ref]||'').split(':')[0]+': '+I['m6_'+k]); });
+  com('B73',I.c_tec); com('B74',I.c_hum); com('B75',I.c_org); com('B76',I.c_out);
+  P.ac.slice(0,9).forEach((x,i)=>{ set('B'+(78+i),x.acao); set('L'+(78+i),x.resp); set('P'+(78+i),dataBarra(x.prazo)); });
+  set('E88',P.natureza); set('E89',P.parte); set('E90',P.agente); set('E91',P.tipo);
+  v.equipe.slice(0,7).forEach((p,i)=>{ set('B'+(95+i),p.nome); set('H'+(95+i),p.pt); set('J'+(95+i),dataBarra(I.inv_data)); });
   return new XMLSerializer().serializeToString(doc);
+}
+/* rótulos de texto que já existem nas células (para não apagar "1º Por quê?" etc.) */
+async function rotulosXlsx(zip, sheetXml){
+  const ss=zip.file('xl/sharedStrings.xml'); const strs=[];
+  if(ss){ const d=new DOMParser().parseFromString(await ss.async('string'),'application/xml'); [...d.getElementsByTagNameNS(NS_X,'si')].forEach(si=>strs.push(si.textContent)); }
+  const d=new DOMParser().parseFromString(sheetXml,'application/xml'); const out={};
+  [...d.getElementsByTagNameNS(NS_X,'c')].forEach(c=>{ const r=c.getAttribute('r'), t=c.getAttribute('t');
+    if(t==='inlineStr') out[r]=c.textContent; else if(t==='s'){ const vv=c.getElementsByTagNameNS(NS_X,'v')[0]; if(vv) out[r]=strs[+vv.textContent]||''; } });
+  return out;
 }
 async function geraArquivo(d, v){
   const JSZip=await carregaJSZip();
   const zip=await JSZip.loadAsync(await DB.modelo(d.arq));
   if(d.ext==='docx'){ const f='word/document.xml'; zip.file(f, preencheDocxXml(await zip.file(f).async('string'), camposWord(v,d.id))); }
   if(d.ext==='pptx'){ for(const f of Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n))) zip.file(f, preenchePptxXml(await zip.file(f).async('string'), v)); }
-  if(d.ext==='xlsx'){ const f=Object.keys(zip.files).find(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)); zip.file(f, preencheXlsxXml(await zip.file(f).async('string'), v)); }
+  if(d.ext==='xlsx'){ const f=Object.keys(zip.files).find(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)); const x=await zip.file(f).async('string');
+    zip.file(f, preencheXlsxXml(x, v, await rotulosXlsx(zip,x))); }
   const blob=await zip.generateAsync({type:'blob',mimeType:MIME[d.ext],compression:'DEFLATE'});
   const ymd=(v.a.data_acidente||'').replace(/-/g,'');
   const nome=[ymd, d.base, v.chapa?('Chapa '+v.chapa):'', v.unidade].filter(Boolean).join('_').replace(/[\\/:*?"<>|]/g,'-')+'.'+d.ext;
@@ -1314,14 +1579,22 @@ async function salvaArquivos(arqs){
 }
 function abrirGerarDocs(a){
   let m=$('#modal'); if(!m){ m=document.createElement('div'); m.id='modal'; document.body.appendChild(m); }
-  const temPasta=!!window.showDirectoryPicker;
-  m.innerHTML=`<div class="mbox" role="dialog" aria-label="Gerar documentos" style="max-width:620px"><div class="mhead"><div><h3>Gerar documentos</h3>
+  const temPasta=!!window.showDirectoryPicker, I=a.inv||{};
+  const cargos=linhas(I.equipe), falta=semTraducao(a);
+  m.innerHTML=`<div class="mbox" role="dialog" aria-label="Gerar documentos" style="max-width:660px"><div class="mhead"><div><h3>Gerar documentos</h3>
       <div class="cs">${a.aat?'AAT '+esc(a.aat)+' · ':''}${esc(uNome(a.unidade_id))} · ${a.data_acidente?fdate(a.data_acidente):a.ano}</div></div><button class="btn sm" id="mClose" aria-label="Fechar">✕</button></div>
     <div class="mbody"><form id="fDocs" novalidate>
       <div class="f full"><span>Documentos</span>${DOCS.map(d=>`<label class="chk" style="display:flex;gap:8px;align-items:center;padding:4px 0"><input type="checkbox" name="doc" value="${d.id}" checked style="width:auto"> ${esc(d.nome)}</label>`).join('')}</div>
-      <label class="f full" style="margin-top:10px"><span>Chapa do colaborador</span><input name="chapa" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="ex.: 12345"></label>
-      <div class="note" style="margin-top:8px">A chapa entra só nos documentos e <b>não é salva</b> no SIGAC. Não informe nome, iniciais, CPF ou CID.</div>
-      <div class="note" style="margin-top:8px">Os dados vêm do registro salvo. Campos que o SIGAC não tem (testemunhas, primeiros socorros, equipe de investigação, 5 porquês etc.) ficam em branco para completar no arquivo.</div>
+      ${falta?`<div class="note warn" style="margin-top:8px">${falta} texto(s) ainda sem tradução vão sair <b>em português</b> nos documentos em inglês. Para traduzir, abra o registro, seção 10 · Textos em inglês, e salve.</div>`:''}
+      <div class="note" style="margin-top:8px">Nomes e chapa entram <b>só nos arquivos</b> e <b>não são salvos</b> no SIGAC. Não informe CPF nem CID. Tudo é opcional.</div>
+      <div class="row" style="margin-top:8px">
+        <label class="f"><span>Chapa do acidentado</span><input name="chapa" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="ex.: 12345"></label>
+        <label class="f"><span>Quem prestou primeiros socorros (nome)</span><input name="socorrista" autocomplete="off"></label>
+        <label class="f full"><span>Equipe de investigação · nomes, um por linha${cargos.length?` (na ordem dos cargos: ${esc(cargos.join(', '))})`:''}</span><textarea name="equipe" rows="${Math.max(2,cargos.length)}"></textarea></label>
+        <label class="f full"><span>Testemunhas · nomes, um por linha</span><textarea name="testemunhas" rows="2"></textarea></label>
+        <label class="f full"><span>Colegas no local · nomes, um por linha</span><textarea name="colegas" rows="2"></textarea></label>
+      </div>
+      <div class="note" style="margin-top:8px">Os documentos usam o registro <b>salvo</b>. Fotos, assinaturas, resultado do teste de álcool/drogas e o que não estiver no registro ficam para completar no arquivo.</div>
       <div id="docErr" class="err" aria-live="polite" style="margin-top:8px"></div>
       <div class="actions" style="margin-top:12px"><button class="btn pri" id="btnGera" type="submit">${temPasta?'Escolher pasta e gerar':'Gerar e baixar'}</button></div>
     </form></div></div>`;
@@ -1331,23 +1604,25 @@ function abrirGerarDocs(a){
   document.addEventListener('keydown',esc_); $('#mClose').onclick=fechar; m.onclick=e=>{ if(e.target===m) fechar(); };
   const F=$('#fDocs');
   F.chapa.oninput=()=>{ F.chapa.value=F.chapa.value.replace(/[^\dA-Za-z.-]/g,''); $('#docErr').textContent=''; };
+  const rotulo=()=>temPasta?'Escolher pasta e gerar':'Gerar e baixar';
   F.onsubmit=async e=>{ e.preventDefault();
     const ids=[...F.querySelectorAll('input[name=doc]:checked')].map(x=>x.value);
     if(!ids.length){ $('#docErr').textContent='Marque pelo menos um documento.'; return; }
     const b=$('#btnGera'); b.disabled=true; b.textContent='Gerando…';
     try{
-      const v=valoresDoc(a,{chapa:F.chapa.value});
-      const arqs=[]; const falhas=[];
+      const v=valoresDoc(a,{chapa:F.chapa.value, equipe:F.equipe.value, testemunhas:F.testemunhas.value, socorrista:F.socorrista.value, colegas:F.colegas.value});
+      const arqs=[], falhas=[];
       for(const d of DOCS.filter(d=>ids.includes(d.id))){ try{ arqs.push(await geraArquivo(d,v)); }catch(err){ falhas.push(d.nome+': '+(err.message||err)); } }
       if(!arqs.length) throw new Error(falhas.join(' · ')||'Nada gerado');
       const r=await salvaArquivos(arqs);
-      if(r.cancelado){ b.disabled=false; b.textContent=temPasta?'Escolher pasta e gerar':'Gerar e baixar'; return; }
+      if(r.cancelado){ b.disabled=false; b.textContent=rotulo(); return; }
       DB.evento('EXPORT', `Documentos gerados (${arqs.length}) · ${a.aat?'AAT '+a.aat:'acidente '+a.id} · ${uNome(a.unidade_id)}`);
       fechar();
       toast(`${arqs.length} documento(s) ${r.pasta?'salvo(s) na pasta "'+r.pasta+'"':'baixado(s)'}${falhas.length?' · falhou: '+falhas.join(' · '):''}`, !!falhas.length);
-    }catch(err){ $('#docErr').textContent=/not found|Object not found|Modelo não encontrado|404/i.test(err.message||'')?'Modelo não encontrado. Peça ao administrador para enviar os modelos em Admin › Modelos de documentos.':errMsg(err); b.disabled=false; b.textContent=temPasta?'Escolher pasta e gerar':'Gerar e baixar'; }
+    }catch(err){ $('#docErr').textContent=/not found|Object not found|Modelo não encontrado|404/i.test(err.message||'')?'Modelo não encontrado. Peça ao administrador para enviar os modelos em Admin › Modelos de documentos.':errMsg(err); b.disabled=false; b.textContent=rotulo(); }
   };
 }
+
 /* ---------- Admin: enviar/atualizar os modelos ---------- */
 function modelosHTML(){ return `<div class="card c12" id="cardModelos"><h3>Modelos de documentos</h3><div class="cs">Arquivos usados no botão "Gerar documentos" do registro de acidente. Para trocar a revisão de um modelo, envie o arquivo marcado (com os campos do SIGAC).</div>
   <div class="tbl-wrap"><table><thead><tr><th>Documento</th><th>Arquivo</th><th>Situação</th><th></th></tr></thead><tbody>
@@ -1412,8 +1687,9 @@ function viewForm(id){
     <div class="fs"><h3><span class="num">5</span>Análise</h3><div class="row">
       <label class="f full"><span>Descrição do acidente</span><textarea name="descricao" placeholder="O que aconteceu, sem citar nomes">${esc(v.descricao||'')}</textarea></label>
       <label class="f full"><span>Causa raiz</span><textarea name="causa_raiz">${esc(v.causa_raiz||'')}</textarea></label>
-      <label class="f full"><span>Ações corretivas / preventivas</span><textarea name="acoes">${esc(v.acoes||'')}</textarea></label>
+      ${S.colInv?'':`<label class="f full"><span>Ações corretivas / preventivas</span><textarea name="acoes">${esc(v.acoes||'')}</textarea></label>`}
     </div></div>
+    ${S.colInv?invSecoes(v,ro):`<div class="note" style="margin-bottom:14px">Para registrar a investigação completa (24h, 5 dias e 7 dias) e gerar os documentos em inglês, rode o <b>19_investigacao.sql</b> no Supabase.</div>`}
     ${a && ('reclassificado' in a) ? `<div class="fs"><h3><span class="num">6</span>Reclassificação</h3>
       <div class="note" style="margin-bottom:12px">Se o acidente mudou de classificação depois do registro (ex.: era <b>com afastamento</b> e passou a <b>sem afastamento</b>), marque abaixo e altere a classificação/afastamento lá em cima. A forma anterior fica guardada.</div>
       <div class="row">
@@ -1425,6 +1701,7 @@ function viewForm(id){
     ${ro?'':`<div class="actions">${a?'<button type="button" class="btn danger" id="btnDel">Excluir</button>':''}${a&&!S.ocErro?'<button type="button" class="btn" id="btnToNM" style="margin-right:auto">Reclassificar como near miss</button>':(a?'<span style="margin-right:auto"></span>':'')}<a class="btn" href="#registros">Cancelar</a><button class="btn pri" type="submit" id="btnSave">${a?'Salvar alterações':'Registrar acidente'}</button></div>`}
   </form>`;
   const F=$('#fAcid');
+  const lerInv = S.colInv ? bindInv(F, a, ro) : null;
   if(ro) F.querySelectorAll('input,select,textarea').forEach(e=>e.disabled=true);
   F.querySelectorAll('select[data-outro="1"]').forEach(s=>s.addEventListener('change',()=>{ const i=F.querySelector(`[data-for="${s.name}"]`); i.classList.toggle('hidden',s.value!=='__outro'); if(s.value==='__outro') i.focus(); }));
   if(F.aat){
@@ -1468,6 +1745,7 @@ function viewForm(id){
       local_acidente:(val('local_acidente')||'').trim()||null, area_colaborador:(val('area_colaborador')||'').trim()||null,
       ocupacao:val('ocupacao'), turno:val('turno'), tempo_funcao:val('tempo_funcao'),
       descricao:val('descricao'), causa_raiz:val('causa_raiz'), acoes:val('acoes') };
+    if(lerInv){ o.inv=lerInv(); o.acoes=(o.inv.ac||[]).map(x=>x.acao).join('\n')||null; }
     if(o.data_acidente){ o.ano=+o.data_acidente.slice(0,4); o.mes=+o.data_acidente.slice(5,7); } else if(a){ o.ano=a.ano; o.mes=a.mes; }
     if(a && F.reclassificado){
       const mudou = o.classificacao!==a.classificacao || o.afastamento!==a.afastamento;
@@ -2118,7 +2396,7 @@ function bindBackup(){
     try{
       const d=await DB.dump(); const stamp=hoje();
       const wb=XLSX.utils.book_new();
-      Object.entries(d).forEach(([t,rows])=>{ if(!rows) return; const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{vazio:''}]); XLSX.utils.book_append_sheet(wb,ws,t.slice(0,31)); });
+      Object.entries(d).forEach(([t,rows])=>{ if(!rows) return; const ws=XLSX.utils.json_to_sheet(rows.length?rows.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v&&typeof v==='object'?JSON.stringify(v):v]))):[{vazio:''}]); XLSX.utils.book_append_sheet(wb,ws,t.slice(0,31)); });
       XLSX.writeFile(wb,'SIGAC_backup_'+stamp+'.xlsx'); DB.evento&&DB.evento('EXPORT','Baixou o backup completo');
       const blob=new Blob([JSON.stringify({sistema:'SIGAC',gerado_em:new Date().toISOString(),tabelas:d},null,1)],{type:'application/json'});
       const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='SIGAC_backup_'+stamp+'.json'; document.body.appendChild(a); a.click(); a.remove();
@@ -2498,6 +2776,7 @@ async function carregar(){
   S.acid.forEach(a=>{ a.dias_perdidos = a.dias_perdidos==null?null:+a.dias_perdidos; });
   S.colRep = S.demo || S.acid.some(a=>'reportavel' in a);
   S.colOcRecl = S.demo || (S.oc||[]).some(o=>'reclass_de' in o);
+  S.colInv = S.demo || S.acid.some(a=>'inv' in a);
   S.colAg = S.demo || S.acid.some(a=>'aguardando_corp' in a);
   S.colAat = S.demo || S.acid.some(a=>'aat' in a);
   if(!S.fa) S.fa = FA0();
